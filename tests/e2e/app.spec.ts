@@ -321,3 +321,64 @@ test('build assistant: popular build, counter items with reasons, skills and tal
   expect(errors).toEqual([]);
   await again.app.close();
 });
+
+test('live overlay: install GSI config, receive game state, show overlay, fill draft', async () => {
+  const dota = fs.mkdtempSync(path.join(os.tmpdir(), 'dota 2 beta-'));
+  fs.mkdirSync(path.join(dota, 'game', 'dota', 'cfg'), { recursive: true });
+  const port = 3900 + Math.floor(Math.random() * 500);
+  const app = await electron.launch({
+    args: [ROOT, '--no-sandbox'],
+    env: { ...process.env, NODE_ENV: 'test', APP_USER_DATA: userData, DOTA_PATH: dota, GSI_PORT: String(port) },
+  });
+  const win = await app.firstWindow();
+  const errors: string[] = [];
+  win.on('pageerror', (e) => errors.push(e.message));
+  await win.setViewportSize({ width: 1440, height: 900 });
+  await nav(win, 'Live Overlay').click();
+  await expect(win.getByRole('heading', { name: 'Live Overlay', level: 1 })).toBeVisible();
+  await win.getByRole('button', { name: 'Установить файл' }).click();
+  const cfgFile = path.join(dota, 'game', 'dota', 'cfg', 'gamestate_integration', 'gamestate_integration_dotacompanion.cfg');
+  await expect.poll(() => fs.existsSync(cfgFile)).toBe(true);
+  const cfg = fs.readFileSync(cfgFile, 'utf8');
+  expect(cfg).toContain(`http://127.0.0.1:${port}/`);
+  const token = /"token"\s+"([a-f0-9]+)"/.exec(cfg)![1];
+
+  // Packets with a wrong token are ignored; the right one is accepted — exactly what Dota sends.
+  const packet = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/gsi-playing.json'), 'utf8'));
+  const post = (body: unknown) => fetch(`http://127.0.0.1:${port}/`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  await post({ ...packet, auth: { token: 'wrong' } });
+  await win.waitForTimeout(500);
+  await expect(win.getByText('Данные от Dota 2 поступают')).toHaveCount(0);
+  await post({ ...packet, auth: { token } });
+  await expect(win.getByText('Данные от Dota 2 поступают')).toBeVisible();
+  const game = win.getByRole('region', { name: 'Текущая игра' });
+  await expect(game).toContainText('Phantom Assassin');
+  await expect(game).toContainText('Силы Тьмы');
+  await expect(game).toContainText('4 / 1 / 3');
+  await shot(win, '12-live-setup');
+
+  // The overlay opens by itself once the game is detected (auto-show is on by default).
+  await expect.poll(() => app.windows().length).toBe(2);
+  const overlay = app.windows().find((w) => w.url().includes('overlay-window'))!;
+  await expect(win.getByRole('button', { name: 'Скрыть оверлей' })).toBeVisible();
+  await expect(overlay.getByTestId('overlay')).toBeVisible();
+  await expect(overlay.getByRole('region', { name: 'Кратко' })).toContainText('Phantom Assassin');
+  await expect(overlay.getByRole('region', { name: 'Кратко' })).toContainText('4/1/3');
+  const alwaysOnTop = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('overlay-window'))?.isAlwaysOnTop());
+  expect(alwaysOnTop).toBe(true);
+  await overlay.getByRole('button', { name: 'Всё' }).click();
+  await expect(overlay.getByRole('region', { name: 'Статистика' })).toBeVisible();
+  await overlay.screenshot({ path: path.join(SHOTS, '13-overlay.png') });
+
+  // The game's hero landed in the draft board on the right side.
+  await nav(win, 'Draft Analyzer').click();
+  await expect(win.getByRole('button', { name: /^Тьма 1: Phantom Assassin/ })).toBeVisible();
+  await expect(win.getByRole('radio', { name: 'Силы Тьмы' })).toHaveAttribute('aria-checked', 'true');
+
+  // Hide via the main window again
+  await nav(win, 'Live Overlay').click();
+  await win.getByRole('button', { name: 'Скрыть оверлей' }).click();
+  await expect.poll(() => app.windows().length).toBe(1);
+  expect(errors).toEqual([]);
+  await app.close();
+});

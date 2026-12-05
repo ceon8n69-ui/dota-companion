@@ -1,21 +1,98 @@
 /**
  * Game bridge (stage 7): Dota 2 Game State Integration (GSI).
- * Valve sends JSON over HTTP to a local endpoint configured by a cfg file in
- * `game/dota/cfg/gamestate_integration/`. Only data Valve exposes to players is used;
- * the client and its files are never modified.
+ * Valve's client POSTs JSON to a local endpoint listed in a cfg file under
+ * `game/dota/cfg/gamestate_integration/` when Dota runs with `-gamestateintegration`.
+ * Only data Valve exposes to the player is used; the client and its files are not modified.
  */
+
+/** Raw payload as sent by Dota (fields we use; everything is optional). */
 export interface GsiPayload {
-  provider?: { name: string; appid: number; version: number; timestamp: number };
-  map?: { matchid?: string; game_time?: number; clock_time?: number; game_state?: string; daytime?: boolean };
-  player?: { steamid?: string; kills?: number; deaths?: number; assists?: number; gold?: number; gpm?: number; xpm?: number };
-  hero?: { id?: number; name?: string; level?: number; alive?: boolean; health?: number; max_health?: number; mana?: number; max_mana?: number };
-  items?: Record<string, { name: string; charges?: number; cooldown?: number }>;
-  draft?: Record<string, unknown>;
+  provider?: { name?: string; appid?: number; version?: number; timestamp?: number };
+  map?: {
+    matchid?: string;
+    game_time?: number;
+    clock_time?: number;
+    daytime?: boolean;
+    game_state?: string;
+    paused?: boolean;
+    win_team?: string;
+    radiant_score?: number;
+    dire_score?: number;
+  };
+  player?: {
+    steamid?: string;
+    accountid?: string;
+    name?: string;
+    team_name?: string;
+    kills?: number;
+    deaths?: number;
+    assists?: number;
+    last_hits?: number;
+    denies?: number;
+    gold?: number;
+    gold_reliable?: number;
+    gold_unreliable?: number;
+    gpm?: number;
+    xpm?: number;
+    net_worth?: number;
+  };
+  hero?: {
+    id?: number;
+    name?: string;
+    level?: number;
+    alive?: boolean;
+    respawn_seconds?: number;
+    buyback_cost?: number;
+    buyback_cooldown?: number;
+    health_percent?: number;
+    mana_percent?: number;
+    aghanims_scepter?: boolean;
+    aghanims_shard?: boolean;
+  };
+  abilities?: Record<string, { name?: string; level?: number; cooldown?: number; ultimate?: boolean; can_cast?: boolean; passive?: boolean }>;
+  items?: Record<string, { name?: string; charges?: number; cooldown?: number }>;
+  auth?: { token?: string };
+  previously?: unknown;
+  added?: unknown;
+}
+
+export type GamePhase = 'menu' | 'hero_selection' | 'strategy' | 'pre_game' | 'in_progress' | 'post_game' | 'unknown';
+
+export interface LiveState {
+  receivedAt: number; // ms
+  matchId: string | null;
+  phase: GamePhase;
+  clock: number | null; // seconds, can be negative before the horn
+  paused: boolean;
+  team: 'radiant' | 'dire' | null;
+  hero: {
+    id: number;
+    npcName: string;
+    level: number;
+    alive: boolean;
+    respawnSeconds: number;
+    healthPercent: number;
+    manaPercent: number;
+    buybackCost: number | null;
+    buybackCooldown: number;
+  } | null;
+  player: {
+    kills: number;
+    deaths: number;
+    assists: number;
+    lastHits: number;
+    denies: number;
+    gold: number;
+    gpm: number;
+    xpm: number;
+  } | null;
+  items: { inventory: string[]; backpack: string[]; stash: string[]; neutral: string | null; teleport: string | null };
+  abilities: Array<{ key: string; level: number; cooldown: number; ultimate: boolean }>;
 }
 
 export interface GameBridge {
   start(port: number, authToken: string): Promise<void>;
   stop(): Promise<void>;
-  onState(cb: (state: GsiPayload) => void): () => void;
+  onState(cb: (state: LiveState) => void): () => void;
   isGameRunning(): boolean;
 }

@@ -88,8 +88,11 @@ export default function SettingsPage() {
           <dd className="text-right font-medium">{hotkeyLabel(s.hotkeys.openSkinStudio)}</dd>
           <dt className="text-muted">Открыть Draft Analyzer</dt>
           <dd className="text-right font-medium">{hotkeyLabel(s.hotkeys.draftAnalyzer)}</dd>
+          <dt className="text-muted">Показать / скрыть оверлей</dt>
+          <dd className="text-right font-medium">{hotkeyLabel(s.hotkeys.toggleOverlay)}</dd>
+          <dt className="text-muted">Режим перемещения оверлея</dt>
+          <dd className="text-right font-medium">{hotkeyLabel(s.hotkeys.overlayInteract)}</dd>
         </dl>
-        <p className="mt-2 text-xs text-faint">Клавиша Overlay появится вместе с модулем Live Overlay.</p>
       </section>
 
       <section className="panel p-5">

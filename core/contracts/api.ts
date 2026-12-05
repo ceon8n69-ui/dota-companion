@@ -8,6 +8,7 @@ import { settingsPatchSchema, type AppSettings } from './settings';
 import type { DraftAnalysis, RankBracket } from '../draft-engine/types';
 import type { SyncProgress, SyncResult } from '../draft-engine/sync';
 import type { BuildRecommendation } from '../build-engine/types';
+import type { LiveState } from '../game-bridge/types';
 
 /* ───────── DTOs ───────── */
 
@@ -242,6 +243,30 @@ export interface BuildResultDto extends BuildRecommendation {
   offline: boolean;
 }
 
+export interface DraftContext {
+  enemies: number[];
+  allies: number[];
+  mySide: 'radiant' | 'dire';
+  myHeroId: number | null;
+  myPosition: 1 | 2 | 3 | 4 | 5 | null;
+}
+
+export interface LiveStatus {
+  port: number;
+  serverError: string | null;
+  connected: boolean;
+  lastPacketAt: number | null;
+  gameRunning: boolean;
+  dotaPath: string | null;
+  configInstalled: boolean;
+  launchOption: string;
+}
+
+export interface Benchmarks {
+  heroId: number;
+  metrics: Record<string, Array<{ percentile: number; value: number }>>;
+}
+
 /* ───────── Input schemas ───────── */
 
 const id = z.number().int().positive();
@@ -327,6 +352,24 @@ export const contract = {
     position: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).nullable(),
     refresh: z.boolean().optional(),
   }),
+  'live.status': z.void(),
+  'live.state': z.void(),
+  'live.installConfig': z.string().max(1000).nullable().optional(),
+  'live.removeConfig': z.void(),
+  'live.chooseDotaFolder': z.void(),
+  'live.getDraftContext': z.void(),
+  'live.setDraftContext': z.object({
+    enemies: z.array(id).max(5),
+    allies: z.array(id).max(5),
+    mySide: z.enum(['radiant', 'dire']),
+    myHeroId: id.nullable(),
+    myPosition: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).nullable(),
+  }),
+  'live.benchmarks': id,
+  'overlay.toggle': z.void(),
+  'overlay.isVisible': z.void(),
+  'overlay.setInteractive': z.boolean(),
+  'overlay.resetPosition': z.void(),
   'settings.get': z.void(),
   'settings.set': settingsPatchSchema,
 } as const;
@@ -371,6 +414,18 @@ export interface ContractOutputs {
   'draft.sync': SyncResult;
   'draft.analyze': DraftAnalysis;
   'builds.recommend': BuildResultDto;
+  'live.status': LiveStatus;
+  'live.state': LiveState | null;
+  'live.installConfig': LiveStatus;
+  'live.removeConfig': LiveStatus;
+  'live.chooseDotaFolder': string | null;
+  'live.getDraftContext': DraftContext;
+  'live.setDraftContext': DraftContext;
+  'live.benchmarks': Benchmarks | null;
+  'overlay.toggle': boolean;
+  'overlay.isVisible': boolean;
+  'overlay.setInteractive': boolean;
+  'overlay.resetPosition': void;
   'settings.get': AppSettings;
   'settings.set': AppSettings;
 }
@@ -383,6 +438,12 @@ export interface MainEvents {
   'data.progress': DataProgress;
   'navigate': string;
   'draft.progress': SyncProgress;
+  'live.state': LiveState;
+  'live.hero': { heroId: number; team: 'radiant' | 'dire' | null };
+  'live.game': { running: boolean };
+  'draft.context': DraftContext;
+  'overlay.interactive': boolean;
+  'overlay.visible': boolean;
 }
 
 /** Shape of window.api exposed by preload. */

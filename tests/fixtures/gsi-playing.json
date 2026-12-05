@@ -1,0 +1,27 @@
+{
+  "provider": { "name": "Dota 2", "appid": 570, "version": 47, "timestamp": 1796500000 },
+  "map": { "name": "start", "matchid": "8123456789", "game_time": 905, "clock_time": 845, "daytime": true, "game_state": "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS", "paused": false, "win_team": "none", "radiant_score": 7, "dire_score": 5 },
+  "player": { "steamid": "76561198000000000", "accountid": "39734272", "name": "player", "activity": "playing", "kills": 4, "deaths": 1, "assists": 3, "last_hits": 98, "denies": 6, "team_name": "dire", "gold": 1240, "gold_reliable": 300, "gold_unreliable": 940, "gpm": 560, "xpm": 610 },
+  "hero": { "id": 44, "name": "npc_dota_hero_phantom_assassin", "level": 12, "alive": true, "respawn_seconds": 0, "buyback_cost": 830, "buyback_cooldown": 0, "health_percent": 74, "mana_percent": 55 },
+  "abilities": {
+    "ability0": { "name": "phantom_assassin_stifling_dagger", "level": 4, "can_cast": true, "passive": false, "ability_active": true, "cooldown": 0, "ultimate": false },
+    "ability1": { "name": "phantom_assassin_phantom_strike", "level": 2, "can_cast": true, "passive": false, "ability_active": true, "cooldown": 3, "ultimate": false },
+    "ability5": { "name": "phantom_assassin_coup_de_grace", "level": 2, "can_cast": false, "passive": true, "ability_active": true, "cooldown": 0, "ultimate": true },
+    "ability6": { "name": "special_bonus_unique_phantom_assassin_7", "level": 1 }
+  },
+  "items": {
+    "slot0": { "name": "item_power_treads", "purchaser": 0, "can_cast": true, "cooldown": 0, "passive": false },
+    "slot1": { "name": "item_bfury", "purchaser": 0 },
+    "slot2": { "name": "item_magic_wand", "charges": 9 },
+    "slot3": { "name": "empty" },
+    "slot4": { "name": "empty" },
+    "slot5": { "name": "empty" },
+    "slot6": { "name": "item_tango" },
+    "slot7": { "name": "empty" },
+    "slot8": { "name": "empty" },
+    "stash0": { "name": "item_mithril_hammer" },
+    "teleport0": { "name": "item_tpscroll" },
+    "neutral0": { "name": "item_occult_bracelet" }
+  },
+  "auth": { "token": "TOKEN" }
+}

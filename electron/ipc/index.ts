@@ -18,6 +18,7 @@ import * as sets from '../../database/repositories/sets';
 import { getSettings, updateSettings } from '../../database/repositories/settings';
 import { fetchJson, fetchText, updateGameData } from '../data-service';
 import { logFilePath, logger } from '../logger';
+import { sendToAll } from './events';
 import { paths } from '../paths';
 import { checkForAppUpdates } from '../updater';
 import { applySettingsSideEffects } from '../settings-effects';
@@ -25,7 +26,9 @@ import * as models from '../../database/repositories/models';
 import { importModelFolder, modelUrl } from '../model-library';
 import { createSkinViewerWindow } from '../windows/skin-viewer-window';
 import { analyze, draftStatus, syncDraft } from '../draft-service';
-import { recommend } from '../build-service';
+import { benchmarks, recommend } from '../build-service';
+import * as live from '../live-service';
+import * as overlay from '../overlay-service';
 
 type Handler<C extends Channel> = (input: any) => ChannelOutput<C> | Promise<ChannelOutput<C>>;
 
@@ -42,11 +45,12 @@ const LOGGED = new Set<Channel>([
   'models.importFolder',
   'models.clear',
   'draft.sync',
+  'live.installConfig',
+  'live.removeConfig',
+  'overlay.toggle',
 ]);
 
-export function sendToAll<E extends keyof MainEvents>(event: E, payload: MainEvents[E]): void {
-  for (const w of BrowserWindow.getAllWindows()) w.webContents.send(event, payload);
-}
+export { sendToAll };
 
 export function registerIpc(db: AppDb): void {
   const handle = <C extends Channel>(channel: C, fn: Handler<C>) => {
@@ -170,10 +174,34 @@ export function registerIpc(db: AppDb): void {
 
   handle('builds.recommend', (input) => recommend(db, input));
 
+  handle('live.status', () => live.liveStatus(db));
+  handle('live.state', () => live.liveState());
+  handle('live.installConfig', (p?: string | null) => live.installGsiConfig(db, p ?? null));
+  handle('live.removeConfig', () => live.removeGsiConfig(db));
+  handle('live.chooseDotaFolder', async () => {
+    const win = BrowserWindow.getFocusedWindow();
+    const res = await dialog.showOpenDialog(win!, { title: 'Папка Dota 2 (dota 2 beta)', properties: ['openDirectory'] });
+    return res.canceled ? null : (res.filePaths[0] ?? null);
+  });
+  handle('live.getDraftContext', () => live.draftContext());
+  handle('live.setDraftContext', (c) => live.setDraftContext(c));
+  handle('live.benchmarks', (heroId: number) => benchmarks(db, heroId));
+  handle('overlay.toggle', () => {
+    const visible = overlay.toggleOverlay(db);
+    sendToAll('overlay.visible', visible);
+    return visible;
+  });
+  handle('overlay.isVisible', () => !!overlay.overlayWindow());
+  handle('overlay.setInteractive', (v: boolean) => overlay.setOverlayInteractive(v));
+  handle('overlay.resetPosition', () => overlay.resetOverlayPosition(db));
+
   handle('settings.get', () => getSettings(db));
   handle('settings.set', (patch) => {
+    const prev = getSettings(db);
     const next = updateSettings(db, patch);
     applySettingsSideEffects(next);
+    overlay.applyOverlaySettings(db);
+    if (prev.gsi.port !== next.gsi.port) void live.restartGsiServer(db);
     return next;
   });
 

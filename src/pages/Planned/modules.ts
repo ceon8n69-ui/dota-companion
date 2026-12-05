@@ -9,19 +9,6 @@ export interface PlannedModule {
 /** Modules scheduled for later stages (spec section 10). Shown honestly instead of mock screens. */
 export const PLANNED_MODULES: PlannedModule[] = [
   {
-    path: '/overlay',
-    title: 'Live Overlay',
-    stage: 7,
-    purpose: 'Информационное окно поверх игры на основе официального Game State Integration.',
-    features: [
-      'Режимы Compact, Full, Draft, Items, Statistics',
-      'Перемещение, размер, прозрачность, сохранение положения',
-      'Горячие клавиши и сквозные клики, когда панель не используется',
-      'Автоматическое обнаружение игры',
-      'Только данные, которые Valve открыто передаёт через GSI',
-    ],
-  },
-  {
     path: '/analytics',
     title: 'Аналитика и AI Coach',
     stage: 8,

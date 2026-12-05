@@ -9,14 +9,14 @@ export function recentPatches(db: AppDb, n = 2): string[] {
   ).map((r) => r.name);
 }
 
-export function getCache<T>(db: AppDb, heroId: number, kind: 'pro' | 'timings'): { payload: T; patch: string; fetchedAt: number } | null {
+export function getCache<T>(db: AppDb, heroId: number, kind: 'pro' | 'timings' | 'benchmarks'): { payload: T; patch: string; fetchedAt: number } | null {
   const r = db.$client
     .prepare(`SELECT payload, patch, fetched_at AS fetchedAt FROM build_cache WHERE hero_id = ? AND kind = ?`)
     .get(heroId, kind) as { payload: string; patch: string; fetchedAt: number } | undefined;
   return r ? { payload: JSON.parse(r.payload) as T, patch: r.patch, fetchedAt: r.fetchedAt } : null;
 }
 
-export function setCache(db: AppDb, heroId: number, kind: 'pro' | 'timings', payload: ProGame[] | TimingRow[], patch: string, fetchedAt: number): void {
+export function setCache(db: AppDb, heroId: number, kind: 'pro' | 'timings' | 'benchmarks', payload: unknown, patch: string, fetchedAt: number): void {
   db.$client
     .prepare(
       `INSERT INTO build_cache (hero_id, kind, payload, patch, fetched_at) VALUES (?, ?, ?, ?, ?)

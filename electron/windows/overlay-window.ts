@@ -27,12 +27,22 @@ export function createOverlayWindow(bounds?: OverlayBounds, opacity = 0.92): Bro
     focusable: true,
     show: false,
     opacity,
-    webPreferences: { preload: paths.preload(), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    minWidth: 240,
+    minHeight: 120,
+    hasShadow: false,
+    title: 'Dota Companion Overlay',
+    webPreferences: {
+      preload: paths.preload(),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      additionalArguments: process.env.NODE_ENV === 'test' ? ['--dc-test'] : [],
+    },
   });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true, { forward: true });
-  const hash = '#/overlay';
+  const hash = '#/overlay-window';
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL + hash);
-  else void win.loadFile(paths.rendererHtml(), { hash: '/overlay' });
+  else void win.loadFile(paths.rendererHtml(), { hash: '/overlay-window' });
   return win;
 }

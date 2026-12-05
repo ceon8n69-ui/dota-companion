@@ -64,3 +64,22 @@ export async function recommend(
   if (!pro && !timings) rec.notes.unshift('Статистика сборок для героя ещё не загружалась. Подключитесь к интернету и нажмите «Обновить данные».');
   return { ...rec, dataFetchedAt: pro?.fetchedAt ?? timings?.fetchedAt ?? null, offline };
 }
+
+const BENCH_TTL = 7 * 86400;
+
+/** OpenDota percentile benchmarks for a hero (GPM, XPM, last hits per minute...), cached for a week. */
+export async function benchmarks(db: AppDb, heroId: number): Promise<{ heroId: number; metrics: Record<string, Array<{ percentile: number; value: number }>> } | null> {
+  const now = Math.floor(Date.now() / 1000);
+  const cached = repo.getCache<Record<string, Array<{ percentile: number; value: number }>>>(db, heroId, 'benchmarks');
+  if (cached && now - cached.fetchedAt < BENCH_TTL) return { heroId, metrics: cached.payload };
+  try {
+    const res = await httpGet(`${base()}/benchmarks?hero_id=${heroId}`);
+    const result = (res.json as { result?: Record<string, Array<{ percentile: number; value: number }>> } | null)?.result;
+    if (res.status !== 200 || !result) throw new Error(`HTTP ${res.status}`);
+    repo.setCache(db, heroId, 'benchmarks', result, repo.recentPatches(db, 1)[0] ?? 'unknown', now);
+    return { heroId, metrics: result };
+  } catch (e) {
+    logger.warn(`Benchmarks for hero ${heroId} unavailable`, e);
+    return cached ? { heroId, metrics: cached.payload } : null;
+  }
+}

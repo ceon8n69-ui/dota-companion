@@ -2,7 +2,7 @@
 
 Windows desktop companion for Dota 2: Skin Studio (cosmetics catalog, custom sets, collection), hero and item reference, and, in later stages, draft analysis, builds, overlay and analytics.
 
-Status: **stages 1–6 done** (Desktop Foundation, Dota Data, Skin Studio, 3D Viewer, Draft Analyzer, Build Assistant). Architecture and engine interfaces for stages 7–8 are in place.
+Status: **stages 1–7 done** (Desktop Foundation, Dota Data, Skin Studio, 3D Viewer, Draft Analyzer, Build Assistant, Live Overlay). Analytics (stage 8) is next.
 
 ## Quick start (Windows)
 
@@ -84,6 +84,14 @@ Model (`core/draft-engine/engine.ts`): additive logistic model — hero win-rate
 - Against the draft: rules in `core/build-engine/rules.ts` fire on enemy traits detected from current-patch ability texts and hero roles (disables, magic damage, invisibility, evasion, illusions, summons, healing, passives, escape heroes). Each suggestion names the enemy abilities that triggered it; items missing from the current patch are skipped.
 - Skill order and talents: most common choice per level / tier in pro games, with share and games.
 - Data per hero is cached for 24 h and works offline from the cache.
+
+## Live Overlay (stage 7)
+
+- Valve's Game State Integration: the app listens on `127.0.0.1:3017` (configurable) and writes `gamestate_integration_dotacompanion.cfg` into `game/dota/cfg/gamestate_integration/` (with a random auth token) after the user presses the button. Dota must be started with the `-gamestateintegration` launch option. No game files are modified; packets with a wrong token are ignored.
+- Dota 2 is found through Steam (registry + `libraryfolders.vdf`) or chosen manually; the running game is detected with `tasklist` and by incoming packets.
+- Overlay: transparent always-on-top window with Compact / Items / Statistics / Draft / Full modes, opacity, saved position and size, click-through (the panel takes clicks only on hover or in move mode), hotkeys Ctrl+Shift+O (show/hide) and Ctrl+Shift+L (move mode), auto-show when the game starts. Works over the game in borderless-window mode.
+- Items mode compares the current inventory with the Build Assistant priority list; Statistics compares GPM/XPM/last hits with OpenDota hero benchmarks; Draft mode shows the Draft Analyzer verdict for the board.
+- The player's hero and side from GSI fill the Draft Analyzer automatically. Enemy picks are not sent to players by GSI, so they stay manual.
 
 ## Known limits
 

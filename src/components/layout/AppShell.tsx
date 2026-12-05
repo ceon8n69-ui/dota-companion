@@ -17,6 +17,7 @@ import type { DataProgress } from '@core/contracts/api';
 import { onMainEvent } from '@/lib/api';
 import { useAppInfo } from '@/lib/queries';
 import { cn } from '@/lib/utils';
+import { useDraftSync } from '@/pages/DraftAnalyzer/useDraftSync';
 
 interface NavItem {
   to: string;
@@ -31,7 +32,7 @@ const NAV: NavItem[] = [
   { to: '/heroes', label: 'Герои и предметы', icon: Users },
   { to: '/draft', label: 'Draft Analyzer', icon: Swords },
   { to: '/builds', label: 'Build Assistant', icon: Layers },
-  { to: '/overlay', label: 'Live Overlay', icon: MonitorSmartphone, stage: 7 },
+  { to: '/overlay', label: 'Live Overlay', icon: MonitorSmartphone },
   { to: '/analytics', label: 'Аналитика', icon: BarChart3, stage: 8 },
   { to: '/matches', label: 'История матчей', icon: History, stage: 8 },
   { to: '/settings', label: 'Настройки', icon: Settings },
@@ -41,6 +42,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const { data: info } = useAppInfo();
   const [progress, setProgress] = useState<DataProgress | null>(null);
+  useDraftSync();
 
   useEffect(() => onMainEvent('navigate', (route) => navigate(route)), [navigate]);
   useEffect(

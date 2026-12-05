@@ -3,6 +3,11 @@ import type { AppSettings } from '../core/contracts/settings';
 import { logger } from './logger';
 
 let registered: string[] = [];
+let actions: { toggleOverlay?: () => void; toggleOverlayLock?: () => void } = {};
+
+export function setHotkeyActions(a: typeof actions): void {
+  actions = a;
+}
 
 function focusAndNavigate(route: string) {
   const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed());
@@ -27,6 +32,8 @@ export function applySettingsSideEffects(s: AppSettings): void {
   };
   bind(s.hotkeys.openSkinStudio, () => focusAndNavigate('/skins'));
   bind(s.hotkeys.draftAnalyzer, () => focusAndNavigate('/draft'));
+  bind(s.hotkeys.toggleOverlay, () => actions.toggleOverlay?.());
+  bind(s.hotkeys.overlayInteract, () => actions.toggleOverlayLock?.());
 
   if (app.isPackaged && process.platform === 'win32') {
     app.setLoginItemSettings({ openAtLogin: s.launchOnStartup });

@@ -5,6 +5,9 @@ import { autoBackup } from './backup';
 import { registerAssetProtocol, registerAssetSchemePrivileges } from './asset-protocol';
 import { ensureSeedData, updateGameData } from './data-service';
 import { syncDraft } from './draft-service';
+import { onGameRunningChange, startGsiServer, startProcessWatch, stopLive } from './live-service';
+import { overlayWindow, showOverlay, toggleOverlay, toggleOverlayLock } from './overlay-service';
+import { setHotkeyActions } from './settings-effects';
 import { registerIpc, sendToAll } from './ipc';
 import { logger } from './logger';
 import { registerModelProtocol } from './model-library';
@@ -47,9 +50,24 @@ app.whenReady().then(async () => {
   registerAssetProtocol();
   registerModelProtocol(db);
   registerIpc(db);
+  setHotkeyActions({
+    toggleOverlay: () => sendToAll('overlay.visible', toggleOverlay(db!)),
+    toggleOverlayLock: () => toggleOverlayLock(),
+  });
   const settings = getSettings(db);
   applySettingsSideEffects(settings);
+  await startGsiServer(db);
+  startProcessWatch();
+  onGameRunningChange((running) => {
+    sendToAll('live.game', { running });
+    if (running && getSettings(db!).overlay.autoShow && !overlayWindow()) {
+      showOverlay(db!);
+      sendToAll('overlay.visible', true);
+    }
+  });
   mainWindow = createMainWindow();
+  // Closing the main window closes the overlay too, so the app can quit.
+  mainWindow.on('closed', () => overlayWindow()?.close());
 
   // Background refresh of game data (never blocks the UI; the local DB keeps working offline).
   if (settings.autoUpdateData && process.env.NODE_ENV !== 'test') {
@@ -76,6 +94,7 @@ app.on('window-all-closed', () => {
 
 app.on('will-quit', () => {
   globalShortcut.unregisterAll();
+  stopLive();
   if (db) {
     closeDatabase(db);
     db = null;

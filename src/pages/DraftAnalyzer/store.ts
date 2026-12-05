@@ -18,6 +18,8 @@ interface DraftBoardState {
   setMyPosition: (p: Position | null) => void;
   setMyHero: (id: number | null) => void;
   reset: () => void;
+  /** From the game (GSI): own side and hero. */
+  applyLiveHero: (heroId: number, team: 'radiant' | 'dire' | null) => void;
 }
 
 const empty = (n: number) => Array<number | null>(n).fill(null);
@@ -60,4 +62,14 @@ export const useDraftBoard = create<DraftBoardState>((set) => ({
   setMyPosition: (myPosition) => set({ myPosition }),
   setMyHero: (myHeroId) => set({ myHeroId }),
   reset: () => set({ radiant: empty(5), dire: empty(5), bans: empty(BANS), myHeroId: null, active: { team: 'radiant', index: 0 } }),
+  applyLiveHero: (heroId, team) =>
+    set((s) => {
+      const side = team ?? s.mySide;
+      const strip = (l: (number | null)[]) => l.map((x) => (x === heroId ? null : x));
+      const next = { radiant: strip(s.radiant), dire: strip(s.dire), bans: strip(s.bans) };
+      const mine = next[side];
+      const free = mine.indexOf(null);
+      if (free >= 0) mine[free] = heroId;
+      return { ...next, mySide: side, myHeroId: free >= 0 ? heroId : s.myHeroId };
+    }),
 }));
