@@ -1,6 +1,7 @@
 import { app, BrowserWindow, dialog, globalShortcut } from 'electron';
 import { closeDatabase, openDatabase, type AppDb } from '../database/client';
 import { getSettings } from '../database/repositories/settings';
+import { autoBackup } from './backup';
 import { registerAssetProtocol, registerAssetSchemePrivileges } from './asset-protocol';
 import { ensureSeedData, updateGameData } from './data-service';
 import { registerIpc, sendToAll } from './ipc';
@@ -54,6 +55,7 @@ app.whenReady().then(async () => {
     }, 5000);
   }
   if (settings.autoUpdateApp) void checkForAppUpdates();
+  if (process.env.NODE_ENV !== 'test') void autoBackup(db);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) mainWindow = createMainWindow();

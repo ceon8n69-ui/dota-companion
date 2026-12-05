@@ -3,18 +3,31 @@ productName: Dota Companion
 directories:
   output: release
   buildResources: assets/icons
+npmRebuild: false
+electronLanguages:
+  - en-US
+  - ru
+  - uk
 files:
   - out/**
   - database/migrations/**
   - package.json
+  - '!node_modules/better-sqlite3/deps/**'
+  - '!node_modules/better-sqlite3/src/**'
+  - '!**/*.{md,map,d.ts}'
 extraResources:
   - from: resources/seed
     to: seed
   - from: database/migrations
     to: migrations
+  - from: assets/icons/icon.png
+    to: icon.png
 asarUnpack:
   - node_modules/better-sqlite3/**
 win:
+  icon: assets/icons/icon.ico
+  files:
+    - '!node_modules/better-sqlite3/prebuilds/{darwin-*,linux-*,linuxmusl-*,win32-arm64}.node'
   target:
     - target: nsis
       arch: [x64]
@@ -24,6 +37,9 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   shortcutName: Dota Companion
+  installerIcon: assets/icons/icon.ico
+  uninstallerIcon: assets/icons/icon.ico
+  deleteAppDataOnUninstall: false
 publish:
   provider: github
   owner: ceon8n69-ui

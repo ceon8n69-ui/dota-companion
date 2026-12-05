@@ -11,8 +11,11 @@ npm install
 npm run dev          # app with hot reload
 npm test             # unit tests (Vitest)
 npm run test:e2e     # build + end-to-end tests (Playwright + Electron)
-npm run dist:win     # NSIS installer in release/
+npm run dist:win     # NSIS installer in release/ (electron-builder, on Windows)
+npm run dist:win:nsis  # same installer built with makensis, works on Linux/CI without wine
 ```
+
+The installer is per-user (no admin rights), installs to `%LOCALAPPDATA%\Programs\Dota Companion`, creates desktop and Start menu shortcuts and an uninstaller. User data (database, sets, image cache, daily backups) lives in `%APPDATA%\Dota Companion` and survives updates; the uninstaller asks before deleting it.
 
 Requirements: Node.js 22+, Windows 10/11 x64.
 

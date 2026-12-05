@@ -20,6 +20,7 @@ export const paths = {
   assetCache: () => path.join(app.getPath('userData'), 'asset-cache'),
   migrations: () => (app.isPackaged ? path.join(process.resourcesPath, 'migrations') : path.join(resources(), 'database/migrations')),
   seed: () => (app.isPackaged ? path.join(process.resourcesPath, 'seed/bundle.json.gz') : path.join(resources(), 'resources/seed/bundle.json.gz')),
+  icon: () => (app.isPackaged ? path.join(process.resourcesPath, 'icon.png') : path.join(resources(), 'assets/icons/icon.png')),
   preload: () => path.join(__dirname, '../preload/preload.js'),
   rendererHtml: () => path.join(__dirname, '../renderer/index.html'),
 };

@@ -13,6 +13,7 @@ export function createMainWindow(): BrowserWindow {
     show: false,
     backgroundColor: THEME_BG,
     title: 'Dota Companion',
+    icon: paths.icon(),
     titleBarStyle: process.platform === 'win32' ? 'hidden' : 'default',
     titleBarOverlay: process.platform === 'win32' ? { color: THEME_BG, symbolColor: '#F3F4F6', height: 36 } : undefined,
     autoHideMenuBar: true,
