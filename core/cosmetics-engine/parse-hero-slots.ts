@@ -1,5 +1,6 @@
 import { kvGet, kvObj, kvStr, parseKV, type KVObject } from '../kv/parse';
 import type { SlotRecord } from '../patch-manager/types';
+import { normalizeModelKey } from '../model-library/keys';
 import { slotLabelEn, slotLabelRu } from './slot-labels';
 
 function ids(v: string | undefined): number[] {
@@ -10,11 +11,20 @@ function ids(v: string | undefined): number[] {
     .filter((x) => Number.isInteger(x) && x > 0);
 }
 
-/** Parse ItemSlots from a hero script (scripts/npc/heroes/npc_dota_hero_*.txt). */
-export function parseHeroSlots(scriptText: string, npcName: string, heroId: number): SlotRecord[] {
+/** Parse a hero script (scripts/npc/heroes/npc_dota_hero_*.txt): loadout slots and the base model path. */
+export function parseHeroScript(scriptText: string, npcName: string, heroId: number): { slots: SlotRecord[]; modelPath: string | null } {
   const root = parseKV(scriptText);
   const heroesBlock = kvObj(root.DOTAHeroes) ?? root;
   const hero = kvObj(kvGet(heroesBlock, npcName));
+  return { slots: readSlots(hero, npcName, heroId), modelPath: normalizeModelKey(kvStr(kvGet(hero, 'Model'))) };
+}
+
+/** Parse ItemSlots from a hero script. */
+export function parseHeroSlots(scriptText: string, npcName: string, heroId: number): SlotRecord[] {
+  return parseHeroScript(scriptText, npcName, heroId).slots;
+}
+
+function readSlots(hero: KVObject | undefined, npcName: string, heroId: number): SlotRecord[] {
   const itemSlots = kvObj(kvGet(hero, 'ItemSlots'));
   if (!itemSlots) return [];
 

@@ -15,7 +15,7 @@ export function createSkinViewerWindow(heroId: number, setId?: number): BrowserW
     backgroundColor: THEME_BG,
     title: 'Skin Viewer — Dota Companion',
     autoHideMenuBar: true,
-    webPreferences: { preload: paths.preload(), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload: paths.preload(), contextIsolation: true, nodeIntegration: false, sandbox: true, additionalArguments: process.env.NODE_ENV === 'test' ? ['--dc-test'] : [] },
   });
   const hash = `/viewer/${heroId}${setId ? `?set=${setId}` : ''}`;
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(`${process.env.ELECTRON_RENDERER_URL}#${hash}`);

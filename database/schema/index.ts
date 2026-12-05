@@ -51,6 +51,7 @@ export const heroes = sqliteTable(
     attackType: text('attack_type').notNull(),
     roles: text('roles', { mode: 'json' }).$type<string[]>().notNull(),
     stats: text('stats', { mode: 'json' }).$type<Record<string, number | null>>().notNull(),
+    modelPath: text('model_path'),
     sourceId: text('source_id').notNull(),
     dataVersion: text('data_version').notNull(),
   },
@@ -123,6 +124,7 @@ export const cosmeticItems = sqliteTable(
     isPersona: integer('is_persona', { mode: 'boolean' }).notNull().default(false),
     changesHeroModel: integer('changes_hero_model', { mode: 'boolean' }).notNull().default(false),
     hasModel: integer('has_model', { mode: 'boolean' }).notNull().default(false),
+    modelPath: text('model_path'),
     obtainable: integer('obtainable', { mode: 'boolean' }).notNull().default(true),
     bundleItemIds: text('bundle_item_ids', { mode: 'json' }).$type<number[]>(),
     sourceId: text('source_id').notNull(),
@@ -232,17 +234,25 @@ export const steamInventory = sqliteTable(
   (t) => [index('inv_item_idx').on(t.itemId), uniqueIndex('inv_asset_owner').on(t.steamId, t.assetId)],
 );
 
-/** Legally available 3D resources (filled in stage 4). */
-export const modelAssets = sqliteTable('model_assets', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  ownerKind: text('owner_kind', { enum: ['hero', 'cosmetic'] }).notNull(),
-  ownerId: integer('owner_id').notNull(),
-  format: text('format').notNull(),
-  localPath: text('local_path').notNull(),
-  license: text('license').notNull(),
-  sourceUrl: text('source_url'),
-  addedAt: integer('added_at').notNull().default(now),
-});
+/**
+ * 3D model files the user imported from legally obtained exports (stage 4).
+ * Keyed by the game model path (e.g. models/heroes/axe/axe), so one file serves every item that uses it.
+ * Files stay where the user keeps them; the app only indexes them.
+ */
+export const modelAssets = sqliteTable(
+  'model_assets',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    modelKey: text('model_key').notNull(),
+    format: text('format').notNull(),
+    localPath: text('local_path').notNull(),
+    sizeBytes: integer('size_bytes'),
+    license: text('license').notNull(),
+    sourceUrl: text('source_url'),
+    addedAt: integer('added_at').notNull().default(now),
+  },
+  (t) => [uniqueIndex('model_assets_key').on(t.modelKey)],
+);
 
 export const viewerPresets = sqliteTable('viewer_presets', {
   id: integer('id').primaryKey({ autoIncrement: true }),

@@ -21,6 +21,9 @@ import { logFilePath, logger } from '../logger';
 import { paths } from '../paths';
 import { checkForAppUpdates } from '../updater';
 import { applySettingsSideEffects } from '../settings-effects';
+import * as models from '../../database/repositories/models';
+import { importModelFolder, modelUrl } from '../model-library';
+import { createSkinViewerWindow } from '../windows/skin-viewer-window';
 
 type Handler<C extends Channel> = (input: any) => ChannelOutput<C> | Promise<ChannelOutput<C>>;
 
@@ -34,6 +37,8 @@ const LOGGED = new Set<Channel>([
   'inventory.clear',
   'settings.set',
   'app.backupDatabase',
+  'models.importFolder',
+  'models.clear',
 ]);
 
 export function sendToAll<E extends keyof MainEvents>(event: E, payload: MainEvents[E]): void {
@@ -135,6 +140,26 @@ export function registerIpc(db: AppDb): void {
   });
   handle('inventory.clear', () => inventory.clearInventory(db));
   handle('collection.summary', () => cosmetics.collectionSummary(db));
+
+  handle('models.status', () => models.modelLibraryStatus(db, getSettings(db).modelLibraryPath));
+  handle('models.importFolder', (folder?: string) => importModelFolder(db, folder));
+  handle('models.clear', () => {
+    models.clearModelLibrary(db);
+    updateSettings(db, { modelLibraryPath: null });
+  });
+  handle('models.resolve', ({ heroId, assignments }: { heroId: number; assignments: Record<string, number> }) => {
+    const r = models.resolveLoadoutModels(db, heroId, assignments);
+    const url = (assetId: number | null) => {
+      const a = assetId ? models.getModelAsset(db, assetId) : null;
+      return a ? modelUrl(a.id, a.localPath) : null;
+    };
+    return { ...r, base: { ...r.base, url: url(r.base.assetId) }, parts: r.parts.map((p) => ({ ...p, url: url(p.assetId) })) };
+  });
+  handle('viewer.getPreset', () => models.getViewerPreset(db));
+  handle('viewer.savePreset', (p) => models.saveViewerPreset(db, p));
+  handle('viewer.openWindow', ({ heroId, setId }: { heroId: number; setId?: number | null }) => {
+    createSkinViewerWindow(heroId, setId ?? undefined);
+  });
 
   handle('settings.get', () => getSettings(db));
   handle('settings.set', (patch) => {

@@ -2,7 +2,7 @@
 
 Windows desktop companion for Dota 2: Skin Studio (cosmetics catalog, custom sets, collection), hero and item reference, and, in later stages, draft analysis, builds, overlay and analytics.
 
-Status: **stages 1–3 done** (Desktop Foundation, Dota Data, Skin Studio). Architecture and engine interfaces for stages 4–8 are in place.
+Status: **stages 1–4 done** (Desktop Foundation, Dota Data, Skin Studio, 3D Viewer). Architecture and engine interfaces for stages 5–8 are in place.
 
 ## Quick start (Windows)
 
@@ -60,8 +60,18 @@ Checked in the UI as you build and again in the main process before saving:
 - two items that both replace the hero model raise a warning;
 - one item per slot, no duplicates.
 
+## 3D Viewer (stage 4)
+
+The app ships no Valve models. Point it (Settings → 3D-модели, or the empty viewer) at a folder of glTF/GLB files you exported from your own Dota 2 install, e.g. with Source 2 Viewer keeping the `models/heroes/...` and `models/items/...` layout. Files are indexed in place and matched to the catalog by game model path (`model_player` in items_game, `Model` in hero scripts).
+
+- base hero model + default items for empty slots + chosen items; skinned parts are re-bound to the hero skeleton by bone name, so they follow animations
+- arcanas and personas that replace the hero model use the replacement model when it is in the library
+- orbit 360°, zoom, pan, lighting presets, scenes, animation clips, auto-rotate, compare with the standard look, detached window
+- particle effects are not rendered (exports don't carry them)
+
+`node scripts/make-test-models.mjs` regenerates the rigged test models used by the tests (no game assets).
+
 ## Known limits
 
-- The 3D viewer is stage 4. Cosmetics data lists which items have game models; models themselves must come from legally available resources.
 - Cosmetic icon URLs on the Steam CDN are derived from `image_inventory`; if an icon is missing upstream the tile shows its name instead.
 - Ownership matching uses English market names. Non-cosmetic inventory entries (treasures, tickets) are reported as unmatched.

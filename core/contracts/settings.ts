@@ -7,6 +7,7 @@ export const settingsSchema = z.object({
   autoUpdateApp: z.boolean().default(true),
   cosmeticNameLanguage: z.enum(['en', 'ru']).default('en'),
   launchOnStartup: z.boolean().default(false),
+  modelLibraryPath: z.string().nullable().default(null),
   hotkeys: z
     .object({
       toggleOverlay: z.string().default('CommandOrControl+Shift+O'),

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { IMAGE_CDN } from '../core/patch-manager/sources';
 import { logger } from './logger';
+import { modelSchemePrivileges } from './model-library';
 import { paths } from './paths';
 
 /**
@@ -14,6 +15,7 @@ export const ASSET_SCHEME = 'dc-asset';
 export function registerAssetSchemePrivileges(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: ASSET_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+    modelSchemePrivileges(),
   ]);
 }
 

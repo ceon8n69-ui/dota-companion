@@ -6,6 +6,7 @@ import { registerAssetProtocol, registerAssetSchemePrivileges } from './asset-pr
 import { ensureSeedData, updateGameData } from './data-service';
 import { registerIpc, sendToAll } from './ipc';
 import { logger } from './logger';
+import { registerModelProtocol } from './model-library';
 import { initUserDataPath, paths } from './paths';
 import { applySettingsSideEffects } from './settings-effects';
 import { checkForAppUpdates } from './updater';
@@ -43,6 +44,7 @@ app.whenReady().then(async () => {
   }
 
   registerAssetProtocol();
+  registerModelProtocol(db);
   registerIpc(db);
   const settings = getSettings(db);
   applySettingsSideEffects(settings);

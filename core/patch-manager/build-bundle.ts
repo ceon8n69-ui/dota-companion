@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { parseHeroSlots } from '../cosmetics-engine/parse-hero-slots';
+import { parseHeroScript } from '../cosmetics-engine/parse-hero-slots';
 import { parseItemsGame, parseLocalization } from '../cosmetics-engine/parse-items-game';
 import { SOURCES } from './sources';
 import {
@@ -44,7 +44,9 @@ export async function buildBundle(fetchText: TextFetcher, onProgress: ProgressFn
   const workers = Array.from({ length: 8 }, async () => {
     for (let h = queue.shift(); h; h = queue.shift()) {
       const text = await fetchText(SOURCES.heroScript(h.npcName));
-      slots.push(...parseHeroSlots(text, h.npcName, h.id));
+      const parsed = parseHeroScript(text, h.npcName, h.id);
+      slots.push(...parsed.slots);
+      h.modelPath = parsed.modelPath;
     }
   });
   await Promise.all(workers);

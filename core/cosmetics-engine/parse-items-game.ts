@@ -1,5 +1,6 @@
 import { kvGet, kvObj, kvStr, parseKV, type KVObject } from '../kv/parse';
 import type { CompatRecord, CosmeticRecord, OfficialSetRecord, SlotRecord } from '../patch-manager/types';
+import { normalizeModelKey } from '../model-library/keys';
 import { classifyCosmetic, RARITY_RANK } from './catalog';
 
 export type Localization = Map<string, string>; // lower-cased token -> text
@@ -83,13 +84,18 @@ export function parseItemsGame(input: ParseItemsGameInput): ParseItemsGameResult
 
     const visuals = kvObj(it.visuals);
     let changesHeroModel = false;
+    let replacementModel: string | null = null;
     const hiddenBodygroups: string[] = [];
     if (visuals) {
       for (const [k, v] of Object.entries(visuals)) {
         if (!k.startsWith('asset_modifier')) continue;
         const mod = kvObj(v);
         const modType = kvStr(mod?.type);
-        if (modType === 'hero_model_change') changesHeroModel = true;
+        const isHeroEntityModel = modType === 'entity_model' && !!heroNpc && kvStr(mod?.asset) === heroNpc;
+        if (modType === 'hero_model_change' || isHeroEntityModel) {
+          changesHeroModel = true;
+          replacementModel ??= normalizeModelKey(kvStr(mod?.modifier));
+        }
         if (modType === 'bodygroup_visibility' && kvStr(mod?.visible) !== '1') {
           const asset = kvStr(mod?.asset);
           if (asset) hiddenBodygroups.push(asset);
@@ -121,13 +127,19 @@ export function parseItemsGame(input: ParseItemsGameInput): ParseItemsGameResult
       isPersona: type === 'persona' || /_persona_\d+$/.test(slot ?? ''),
       changesHeroModel,
       hasModel: !!kvStr(it.model_player),
+      modelPath: normalizeModelKey(kvStr(it.model_player)),
       obtainable: !isDefault && kvStr(it.hide_in_inventory) !== '1',
       bundleItemIds: null,
       sourceId: `d2vpkr:items_game:${id}`,
     });
 
     if (changesHeroModel && heroId !== undefined)
-      compatibility.push({ itemId: id, rule: 'replaces_hero_model', target: heroNpc!, sourceId: `d2vpkr:items_game:${id}:visuals` });
+      compatibility.push({
+        itemId: id,
+        rule: 'replaces_hero_model',
+        target: replacementModel ?? heroNpc!,
+        sourceId: `d2vpkr:items_game:${id}:visuals`,
+      });
     for (const bg of new Set(hiddenBodygroups))
       compatibility.push({ itemId: id, rule: 'hides_bodygroup', target: bg, sourceId: `d2vpkr:items_game:${id}:visuals` });
   }

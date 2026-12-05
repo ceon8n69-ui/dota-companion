@@ -3,8 +3,9 @@
  * Used for items_game.txt, items_<lang>.txt, npc_heroes.txt.
  *
  * - Quoted and unquoted tokens, `{` / `}` blocks, `//` comments, `[$CONDITION]` tags (ignored).
- * - Duplicate keys: the first value is kept as is and later ones are merged when both are
- *   objects (Valve files reuse block names), otherwise the last scalar wins.
+ * - Duplicate keys: at the top two levels duplicate blocks are merged (Valve splits big sections);
+ *   deeper down they are lists in disguise (e.g. several "asset_modifier" blocks), so repeats are kept
+ *   as "key#2", "key#3"... Duplicate scalars: the last one wins.
  */
 export type KVValue = string | KVObject;
 export interface KVObject {
@@ -77,16 +78,22 @@ export function parseKV(input: string): KVObject {
     return tok.length > 2 && tok[0] === '[' && tok[tok.length - 1] === ']';
   }
 
-  function assign(obj: KVObject, key: string, value: KVValue): void {
+  function assign(obj: KVObject, key: string, value: KVValue, depth: number): void {
     const prev = obj[key];
     if (prev !== undefined && typeof prev === 'object' && typeof value === 'object') {
-      Object.assign(prev, value);
+      if (depth <= 1) {
+        Object.assign(prev, value);
+        return;
+      }
+      let n = 2;
+      while (`${key}#${n}` in obj) n++;
+      obj[`${key}#${n}`] = value;
     } else {
       obj[key] = value;
     }
   }
 
-  function parseBlock(isRoot: boolean): KVObject {
+  function parseBlock(isRoot: boolean, depth = 0): KVObject {
     const obj: KVObject = Object.create(null);
     for (;;) {
       let key = readToken();
@@ -103,7 +110,7 @@ export function parseKV(input: string): KVObject {
       if (value !== null && value !== '{' && isConditional(value)) value = readToken();
       if (value === null) return obj;
       if (value === '{') {
-        assign(obj, key, parseBlock(false));
+        assign(obj, key, parseBlock(false, depth + 1), depth);
       } else if (value === '}') {
         throw new KVParseError(`Missing value for key "${key}" at ${i}`);
       } else {
@@ -111,7 +118,7 @@ export function parseKV(input: string): KVObject {
         const save = i;
         const peek = readToken();
         if (peek === null || !isConditional(peek)) i = save;
-        assign(obj, key, value);
+        assign(obj, key, value, depth);
       }
       key = '';
     }

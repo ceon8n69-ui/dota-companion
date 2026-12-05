@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { kvGet, parseKV } from '../../core/kv/parse';
 
 describe('parseKV', () => {
+  it('keeps repeated deep blocks as numbered keys', () => {
+    const kv = parseKV('"a" { "b" { "m" { "t" "1" } "m" { "t" "2" } } }');
+    expect((kv.a as any).b).toEqual({ m: { t: '1' }, 'm#2': { t: '2' } });
+  });
+
   it('parses nested blocks, comments, escapes and conditionals', () => {
     const kv = parseKV(`
       // comment

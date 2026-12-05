@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, ErrorNote, PageHeader, Select, Spinner, Switch } from '@/components/ui';
 import { invoke } from '@/lib/api';
-import { useAppInfo, useDataUpdate, useSettings, useUpdateSettings } from '@/lib/queries';
+import { useAppInfo, useDataUpdate, useModelClear, useModelImport, useModelStatus, useSettings, useUpdateSettings } from '@/lib/queries';
 import { formatDate, plural } from '@/lib/utils';
 
 const hotkeyLabel = (acc: string) => acc.replace('CommandOrControl', 'Ctrl').replace(/\+/g, ' + ');
@@ -79,6 +79,8 @@ export default function SettingsPage() {
         <p className="mt-3 text-xs text-faint">Папка данных: {info?.userDataPath}</p>
       </section>
 
+      <ModelLibrarySection />
+
       <section className="panel p-5">
         <h2 className="mb-2 font-display text-xl font-semibold">Горячие клавиши</h2>
         <dl className="grid grid-cols-2 gap-y-1.5 text-sm">
@@ -112,5 +114,47 @@ export default function SettingsPage() {
         </p>
       </section>
     </div>
+  );
+}
+
+function ModelLibrarySection() {
+  const { data: st } = useModelStatus();
+  const imp = useModelImport();
+  const clear = useModelClear();
+  return (
+    <section className="panel p-5" aria-label="3D-модели">
+      <h2 className="mb-1 font-display text-xl font-semibold">3D-модели</h2>
+      <p className="text-sm text-muted">
+        Для 3D-просмотра нужны модели в формате glTF/GLB, экспортированные вами из своей копии игры (например, Source 2 Viewer:
+        папка models/heroes и models/items). Приложение не загружает и не распространяет модели Valve.
+      </p>
+      {st && (
+        <p className="mt-2 text-sm">
+          {st.libraryPath ? `Папка: ${st.libraryPath}. ` : 'Папка не выбрана. '}
+          Моделей: {st.models}, героев с моделью: {st.heroesWithModel} из {st.heroesTotal}, косметики с моделью: {st.itemsWithModel}.
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button variant="primary" loading={imp.isPending} onClick={() => imp.mutate(undefined)}>
+          Выбрать папку с моделями
+        </Button>
+        {st?.libraryPath && (
+          <Button loading={imp.isPending} onClick={() => imp.mutate(st.libraryPath!)}>
+            Пересканировать
+          </Button>
+        )}
+        {st && st.models > 0 && (
+          <Button variant="ghost" loading={clear.isPending} onClick={() => clear.mutate()}>
+            Отключить библиотеку
+          </Button>
+        )}
+      </div>
+      {imp.data && (
+        <p role="status" className="mt-2 text-sm text-success">
+          Просмотрено файлов: {imp.data.scannedFiles}, сопоставлено с каталогом: {imp.data.matchedFiles}.
+        </p>
+      )}
+      <ErrorNote error={imp.error ?? clear.error} />
+    </section>
   );
 }

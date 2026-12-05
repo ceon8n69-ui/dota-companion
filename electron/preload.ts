@@ -27,3 +27,4 @@ const api: DesktopApi = {
 };
 
 contextBridge.exposeInMainWorld('api', api);
+if (process.argv.includes('--dc-test')) contextBridge.exposeInMainWorld('__DC_TEST__', true);

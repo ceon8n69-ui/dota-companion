@@ -179,6 +179,50 @@ export interface CollectionSummary {
   inventorySynced: boolean;
 }
 
+export interface ModelLibraryStatus {
+  libraryPath: string | null;
+  models: number;
+  heroesTotal: number;
+  heroesWithModel: number;
+  itemsWithModel: number;
+}
+
+export interface ModelImportResult extends ModelLibraryStatus {
+  scannedFiles: number;
+  matchedFiles: number;
+}
+
+export interface ResolvedPart {
+  slotName: string;
+  itemId: number;
+  itemName: string;
+  isDefault: boolean;
+  modelKey: string;
+  assetId: number | null;
+  url: string | null;
+}
+
+export interface ResolvedLoadoutModels {
+  heroId: number;
+  base: {
+    modelKey: string | null;
+    assetId: number | null;
+    url: string | null;
+    replacedByItemId: number | null;
+    /** Replacement model (arcana/persona) that is not in the library; the standard model is shown instead. */
+    missingReplacement: string | null;
+  };
+  parts: ResolvedPart[];
+}
+
+export const LIGHTING_PRESETS = ['studio', 'sunset', 'night', 'neutral'] as const;
+export const BACKGROUND_SCENES = ['arena', 'radiant', 'dire', 'plain'] as const;
+export interface ViewerPreset {
+  lighting: (typeof LIGHTING_PRESETS)[number];
+  background: (typeof BACKGROUND_SCENES)[number];
+  autoRotate: boolean;
+}
+
 /* ───────── Input schemas ───────── */
 
 const id = z.number().int().positive();
@@ -234,6 +278,17 @@ export const contract = {
   'inventory.sync': z.string().trim().min(2).max(200),
   'inventory.clear': z.void(),
   'collection.summary': z.void(),
+  'models.status': z.void(),
+  'models.importFolder': z.string().min(1).max(1000).optional(),
+  'models.clear': z.void(),
+  'models.resolve': z.object({ heroId: id, assignments: z.record(z.string(), id) }),
+  'viewer.getPreset': z.void(),
+  'viewer.savePreset': z.object({
+    lighting: z.enum(LIGHTING_PRESETS),
+    background: z.enum(BACKGROUND_SCENES),
+    autoRotate: z.boolean(),
+  }),
+  'viewer.openWindow': z.object({ heroId: id, setId: id.nullable().optional() }),
   'settings.get': z.void(),
   'settings.set': settingsPatchSchema,
 } as const;
@@ -267,6 +322,13 @@ export interface ContractOutputs {
   'inventory.sync': InventorySyncResult;
   'inventory.clear': void;
   'collection.summary': CollectionSummary;
+  'models.status': ModelLibraryStatus;
+  'models.importFolder': ModelImportResult | null;
+  'models.clear': void;
+  'models.resolve': ResolvedLoadoutModels;
+  'viewer.getPreset': ViewerPreset;
+  'viewer.savePreset': ViewerPreset;
+  'viewer.openWindow': void;
   'settings.get': AppSettings;
   'settings.set': AppSettings;
 }

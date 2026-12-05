@@ -22,6 +22,7 @@ export function createMainWindow(): BrowserWindow {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      additionalArguments: process.env.NODE_ENV === 'test' ? ['--dc-test'] : [],
     },
   });
 

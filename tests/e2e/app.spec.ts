@@ -160,3 +160,52 @@ test('hero reference', async () => {
   expect(errors).toEqual([]);
   await app.close();
 });
+
+test('3D viewer: import models, render hero with items, compare, detach', async () => {
+  const { app, win, errors } = await launch();
+  // Without models the viewer explains how to connect them.
+  await nav(win, 'Skin Studio').click();
+  await openTab(win, /Конструктор/);
+  await expect(win.getByText('Выберите героя', { exact: true }).first()).toBeAttached();
+  await win.getByLabel('Герой').selectOption({ label: 'Phantom Assassin' });
+  await win.getByRole('radio', { name: '3D-модель' }).click();
+  await expect(win.getByTestId('viewer-no-models')).toBeVisible();
+
+  // Index the fixture library (same IPC the folder picker uses).
+  const res = await win.evaluate((folder) => window.api.invoke('models.importFolder', folder), path.join(ROOT, 'tests/fixtures/models'));
+  expect(res).toMatchObject({ matchedFiles: 4, heroesWithModel: 1 });
+  await win.reload();
+  await nav(win, 'Skin Studio').click();
+  await openTab(win, /Конструктор/);
+  await expect(win.getByText('Выберите героя', { exact: true }).first()).toBeAttached();
+  await win.getByLabel('Герой').selectOption({ label: 'Phantom Assassin' });
+
+  const viewer = win.getByTestId('hero-viewer');
+  await expect(viewer.locator('canvas')).toBeVisible();
+  await expect(viewer.getByLabel('Анимация')).toHaveValue('idle');
+
+  const picker = win.getByRole('region', { name: 'Выбор предмета для слота' });
+  await picker.getByRole('button', { name: 'Оружие', exact: true }).click();
+  await picker.getByLabel('Поиск предмета для слота').fill('Manifold');
+  await picker.getByTestId('slot-candidates').getByRole('button', { name: /Manifold Paradox/ }).click();
+  await expect(viewer).not.toContainText('Manifold Paradox'); // arcana weapon has a model now, so it is not in the "missing" list
+
+  // Canvas actually draws something (not a single flat colour).
+  await win.waitForTimeout(1500);
+  // A flat single-colour canvas compresses to a tiny PNG; a rendered model does not.
+  const png = await viewer.locator('canvas').screenshot();
+  expect(png.length).toBeGreaterThan(15_000);
+
+  await viewer.getByLabel('Освещение').selectOption('sunset');
+  await viewer.getByRole('button', { name: 'Сравнить со стандартным' }).click();
+  await expect(viewer.locator('canvas')).toHaveCount(2);
+  await win.waitForTimeout(2500);
+  for (const c of await viewer.locator('canvas').all()) expect((await c.screenshot()).length).toBeGreaterThan(15_000);
+  await shot(win, '09-viewer-compare');
+
+  const [detached] = await Promise.all([app.waitForEvent('window'), viewer.getByRole('button', { name: 'Отдельное окно' }).click()]);
+  await expect(detached.getByRole('heading', { name: /Phantom Assassin/ })).toBeVisible();
+  await expect(detached.getByTestId('hero-viewer').locator('canvas')).toBeVisible();
+  expect(errors).toEqual([]);
+  await app.close();
+});

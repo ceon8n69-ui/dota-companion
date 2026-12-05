@@ -1,5 +1,5 @@
 import { keepPreviousData, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CosmeticSearch, SaveSetInput } from '@core/contracts/api';
+import type { CosmeticSearch, SaveSetInput, ViewerPreset } from '@core/contracts/api';
 import type { SettingsPatch } from '@core/contracts/settings';
 import { invoke } from './api';
 
@@ -132,4 +132,49 @@ export function useDataUpdate() {
 /** Display language for cosmetic names (user setting). */
 export function useNameLang(): 'en' | 'ru' {
   return useSettings().data?.cosmeticNameLanguage ?? 'en';
+}
+
+/* ───────── 3D viewer ───────── */
+
+export const useModelStatus = () => useQuery({ queryKey: ['models.status'], queryFn: () => invoke('models.status') });
+
+export const useResolvedModels = (heroId: number | null, assignments: Record<string, number>) =>
+  useQuery({
+    queryKey: ['models.resolve', heroId, assignments],
+    queryFn: () => invoke('models.resolve', { heroId: heroId!, assignments }),
+    enabled: !!heroId,
+    placeholderData: keepPreviousData,
+  });
+
+export const useViewerPreset = () => useQuery({ queryKey: ['viewer.preset'], queryFn: () => invoke('viewer.getPreset') });
+
+export function useSaveViewerPreset() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (p: ViewerPreset) => invoke('viewer.savePreset', p),
+    onSuccess: (p) => qc.setQueryData(['viewer.preset'], p),
+  });
+}
+
+export function useModelImport() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (folder?: string) => invoke('models.importFolder', folder),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['models.status'] });
+      void qc.invalidateQueries({ queryKey: ['models.resolve'] });
+      void qc.invalidateQueries({ queryKey: qk.settings });
+    },
+  });
+}
+
+export function useModelClear() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => invoke('models.clear'),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['models.status'] });
+      void qc.invalidateQueries({ queryKey: ['models.resolve'] });
+    },
+  });
 }

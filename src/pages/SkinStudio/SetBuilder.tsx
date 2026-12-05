@@ -12,9 +12,12 @@ import { CosmeticTile } from '@/components/CosmeticTile';
 import { HeroPicker } from '@/components/HeroPicker';
 import { Button, EmptyState, ErrorNote, Input, Select, Spinner } from '@/components/ui';
 import { invoke } from '@/lib/api';
-import { useHeroCosmetics, useHeroes, useSaveSet } from '@/lib/queries';
+import { useHeroCosmetics, useHeroes, useModelStatus, useSaveSet } from '@/lib/queries';
 import { cn, rarityColor, slotLabel } from '@/lib/utils';
+import { lazy, Suspense } from 'react';
 import { LoadoutBoard } from './LoadoutBoard';
+
+const HeroViewer = lazy(() => import('@/viewer/HeroViewer').then((m) => ({ default: m.HeroViewer })));
 
 export interface BuilderTarget {
   heroId: number | null;
@@ -38,6 +41,9 @@ export function SetBuilder({ target, onSaved }: { target: BuilderTarget; onSaved
   const { data: heroes } = useHeroes();
   const { data: bundle, isPending, error } = useHeroCosmetics(heroId);
   const save = useSaveSet();
+  const { data: modelStatus } = useModelStatus();
+  const [view, setView] = useState<'2d' | '3d' | null>(null);
+  const effectiveView = view ?? (modelStatus && modelStatus.heroesWithModel > 0 ? '3d' : '2d');
 
   // (Re)initialise from target: an existing set, or a hero with one item to try on.
   useEffect(() => {
@@ -194,14 +200,33 @@ export function SetBuilder({ target, onSaved }: { target: BuilderTarget; onSaved
       ) : (
         <div className="grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4">
           <div className="flex flex-col gap-3">
-            <LoadoutBoard
+            <div role="radiogroup" aria-label="Превью" className="flex gap-1 self-start rounded-md border border-line p-0.5">
+              {(['3d', '2d'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="radio"
+                  aria-checked={effectiveView === v}
+                  onClick={() => setView(v)}
+                  className={cn('rounded px-3 py-1 text-[13px]', effectiveView === v ? 'bg-accent text-white' : 'text-muted hover:text-text')}
+                >
+                  {v === '3d' ? '3D-модель' : 'Слоты'}
+                </button>
+              ))}
+            </div>
+            {effectiveView === '3d' && heroId && (
+              <Suspense fallback={<Spinner label="Загружаем 3D" />}>
+                <HeroViewer heroId={heroId} assignments={assigned} setId={setId} />
+              </Suspense>
+            )}
+            {effectiveView === '2d' && <LoadoutBoard
               hero={hero}
               slots={slotDtos}
               equipped={equipped}
               defaults={defaults}
               activeSlot={active}
               onSelectSlot={setActiveSlot}
-            />
+            />}
             {issues.length > 0 ? (
               <ul className="panel space-y-1.5 p-3" aria-label="Проверка совместимости">
                 {issues.map((i) => (
@@ -233,7 +258,6 @@ export function SetBuilder({ target, onSaved }: { target: BuilderTarget; onSaved
                 </p>
               )
             )}
-            <p className="text-xs text-faint">3D-просмотр модели подключается на этапе 4; превью уже обновляется при каждой смене предмета.</p>
           </div>
 
           <section className="panel flex min-h-0 flex-col p-3" aria-label="Выбор предмета для слота">
