@@ -1,0 +1,30 @@
+appId: com.aiautomation.dotacompanion
+productName: Dota Companion
+directories:
+  output: release
+  buildResources: assets/icons
+files:
+  - out/**
+  - database/migrations/**
+  - package.json
+extraResources:
+  - from: resources/seed
+    to: seed
+  - from: database/migrations
+    to: migrations
+asarUnpack:
+  - node_modules/better-sqlite3/**
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: DotaCompanion-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Dota Companion
+publish:
+  provider: github
+  owner: ceon8n69-ui
+  repo: dota-companion

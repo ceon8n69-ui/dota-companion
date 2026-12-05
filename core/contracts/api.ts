@@ -1,0 +1,292 @@
+/**
+ * Typed IPC contract between renderer and main process.
+ * Channel name -> [input zod schema, output type]. Main validates every input with zod.
+ */
+import { z } from 'zod';
+import type { CompatRule, LoadoutIssue, LoadoutSlot } from '../cosmetics-engine/loadout';
+import { settingsPatchSchema, type AppSettings } from './settings';
+
+/* ───────── DTOs ───────── */
+
+export type OwnershipStatus = 'owned' | 'not_owned' | 'unavailable' | 'unknown';
+
+export interface AppInfo {
+  appVersion: string;
+  isPackaged: boolean;
+  userDataPath: string;
+  logPath: string;
+  dataVersion: string | null;
+  patch: string | null;
+  dataOrigin: 'seed' | 'online' | null;
+  dataImportedAt: number | null;
+  stats: Record<string, number> | null;
+}
+
+export interface DataUpdateResult {
+  updated: boolean;
+  version: string;
+  previousVersion: string | null;
+  stats: Record<string, number>;
+}
+
+export interface DataProgress {
+  step: string;
+  done: number;
+  total: number;
+}
+
+export interface HeroListItem {
+  id: number;
+  npcName: string;
+  shortName: string;
+  localizedName: string;
+  primaryAttr: string;
+  attackType: string;
+  roles: string[];
+  cosmeticsCount: number;
+}
+
+export interface AbilityDto {
+  key: string;
+  name: string;
+  description: string | null;
+  kind: 'ability' | 'talent' | 'facet';
+  level: number | null;
+  label: string | null;
+  damageType: string | null;
+  cooldown: string | string[] | null;
+  manaCost: string | string[] | null;
+  behavior: string | string[] | null;
+  imagePath: string | null;
+}
+
+export interface HeroDetail extends HeroListItem {
+  stats: Record<string, number | null>;
+  abilities: AbilityDto[];
+  slots: SlotDto[];
+  dataVersion: string;
+}
+
+export interface GameItemDto {
+  id: number;
+  key: string;
+  name: string;
+  cost: number | null;
+  description: string | null;
+  components: string[] | null;
+  attributes: Array<{ key: string; display?: string; value: string }> | null;
+  cooldown: number | null;
+  manaCost: number | null;
+  isNeutral: boolean;
+}
+
+export interface SlotDto extends LoadoutSlot {
+  heroId: number;
+  slotIndex: number;
+  labelRu: string | null;
+  labelEn: string | null;
+}
+
+export interface CosmeticListItem {
+  id: number;
+  nameEn: string;
+  nameRu: string | null;
+  heroId: number | null;
+  heroName: string | null;
+  slot: string | null;
+  type: string;
+  rarity: string;
+  rarityRank: number;
+  imageInventory: string | null;
+  createdAt: string | null;
+  isDefault: boolean;
+  isFavorite: boolean;
+  officialSetKey: string | null;
+  ownership: OwnershipStatus;
+}
+
+export interface CosmeticDetail extends CosmeticListItem {
+  codeName: string;
+  descriptionEn: string | null;
+  prefab: string;
+  hasModel: boolean;
+  changesHeroModel: boolean;
+  obtainable: boolean;
+  bundleItems: CosmeticListItem[];
+  officialSet: { key: string; nameEn: string; items: CosmeticListItem[] } | null;
+  rules: CompatRule[];
+  sourceId: string;
+  dataVersion: string;
+}
+
+export interface CosmeticSearchResult {
+  items: CosmeticListItem[];
+  total: number;
+}
+
+export interface OfficialSetDto {
+  key: string;
+  nameEn: string;
+  nameRu: string | null;
+  heroId: number | null;
+  itemIds: number[];
+}
+
+export interface HeroCosmeticsBundle {
+  heroId: number;
+  slots: SlotDto[];
+  rules: CompatRule[];
+  items: CosmeticListItem[]; // every equippable item for the hero (incl. defaults)
+  officialSets: OfficialSetDto[];
+}
+
+export interface CustomSetDto {
+  id: number;
+  heroId: number;
+  heroName: string;
+  name: string;
+  isFavorite: boolean;
+  createdAt: number;
+  updatedAt: number;
+  assignments: Record<string, number>;
+}
+
+export interface SaveSetResult {
+  ok: boolean;
+  set: CustomSetDto | null;
+  issues: LoadoutIssue[];
+}
+
+export interface InventoryStatus {
+  steamId: string | null;
+  lastSyncAt: number | null;
+  totalAssets: number;
+  matchedItems: number;
+}
+
+export interface InventorySyncResult extends InventoryStatus {
+  unmatchedNames: string[];
+}
+
+export interface CollectionSummary {
+  total: number;
+  owned: number;
+  notOwned: number;
+  unavailable: number;
+  unknown: number;
+  favorites: number;
+  customSets: number;
+  inventorySynced: boolean;
+}
+
+/* ───────── Input schemas ───────── */
+
+const id = z.number().int().positive();
+
+export const cosmeticSearchSchema = z.object({
+  heroId: z.number().int().nullable().optional(),
+  slot: z.string().nullable().optional(),
+  rarities: z.array(z.string()).optional(),
+  types: z.array(z.string()).optional(),
+  query: z.string().max(100).optional(),
+  sort: z.enum(['newest', 'oldest', 'rarity', 'name']).default('newest'),
+  favoritesOnly: z.boolean().optional(),
+  ownership: z.enum(['owned', 'not_owned', 'unavailable', 'unknown']).nullable().optional(),
+  officialSetKey: z.string().nullable().optional(),
+  includeDefaults: z.boolean().optional(),
+  limit: z.number().int().min(1).max(500).default(120),
+  offset: z.number().int().min(0).default(0),
+});
+export type CosmeticSearch = z.input<typeof cosmeticSearchSchema>;
+
+export const saveSetSchema = z.object({
+  id: id.nullable().optional(),
+  heroId: id,
+  name: z.string().trim().min(1, 'Введите название').max(80),
+  assignments: z.record(z.string(), id),
+});
+export type SaveSetInput = z.infer<typeof saveSetSchema>;
+
+export const contract = {
+  'app.info': z.void(),
+  'app.openLogs': z.void(),
+  'app.backupDatabase': z.void(),
+  'app.checkForUpdates': z.void(),
+  'app.openExternal': z.string().url(),
+  'data.update': z.void(),
+  'heroes.list': z.void(),
+  'heroes.get': id,
+  'items.list': z.void(),
+  'cosmetics.search': cosmeticSearchSchema,
+  'cosmetics.get': id,
+  'cosmetics.forHero': id,
+  'cosmetics.heroSlotNames': z.void(),
+  'cosmetics.toggleFavorite': id,
+  'cosmetics.markViewed': id,
+  'cosmetics.recent': z.void(),
+  'sets.list': z.object({ heroId: id.nullable().optional() }).optional(),
+  'sets.get': id,
+  'sets.save': saveSetSchema,
+  'sets.duplicate': id,
+  'sets.delete': id,
+  'sets.toggleFavorite': id,
+  'inventory.status': z.void(),
+  'inventory.sync': z.string().trim().min(2).max(200),
+  'inventory.clear': z.void(),
+  'collection.summary': z.void(),
+  'settings.get': z.void(),
+  'settings.set': settingsPatchSchema,
+} as const;
+
+export type Channel = keyof typeof contract;
+
+export interface ContractOutputs {
+  'app.info': AppInfo;
+  'app.openLogs': void;
+  'app.backupDatabase': { path: string } | null;
+  'app.checkForUpdates': { status: 'disabled' | 'checking' | 'up-to-date' | 'available' | 'error'; message?: string };
+  'app.openExternal': void;
+  'data.update': DataUpdateResult;
+  'heroes.list': HeroListItem[];
+  'heroes.get': HeroDetail | null;
+  'items.list': GameItemDto[];
+  'cosmetics.search': CosmeticSearchResult;
+  'cosmetics.get': CosmeticDetail | null;
+  'cosmetics.forHero': HeroCosmeticsBundle;
+  'cosmetics.heroSlotNames': string[];
+  'cosmetics.toggleFavorite': boolean;
+  'cosmetics.markViewed': void;
+  'cosmetics.recent': CosmeticListItem[];
+  'sets.list': CustomSetDto[];
+  'sets.get': CustomSetDto | null;
+  'sets.save': SaveSetResult;
+  'sets.duplicate': CustomSetDto;
+  'sets.delete': void;
+  'sets.toggleFavorite': boolean;
+  'inventory.status': InventoryStatus;
+  'inventory.sync': InventorySyncResult;
+  'inventory.clear': void;
+  'collection.summary': CollectionSummary;
+  'settings.get': AppSettings;
+  'settings.set': AppSettings;
+}
+
+export type ChannelInput<C extends Channel> = z.input<(typeof contract)[C]>;
+export type ChannelOutput<C extends Channel> = ContractOutputs[C];
+
+/** Events pushed from main to renderer. */
+export interface MainEvents {
+  'data.progress': DataProgress;
+  'navigate': string;
+}
+
+/** Shape of window.api exposed by preload. */
+export interface DesktopApi {
+  invoke<C extends Channel>(channel: C, ...args: ChannelInput<C> extends void ? [] : [ChannelInput<C>]): Promise<ChannelOutput<C>>;
+  on<E extends keyof MainEvents>(event: E, cb: (payload: MainEvents[E]) => void): () => void;
+  logError(message: string, stack?: string): void;
+  platform: string;
+}
+
+/** Errors crossing IPC are serialized with this prefix so the renderer can show a clean message. */
+export const IPC_ERROR_PREFIX = 'DC_ERROR:';
