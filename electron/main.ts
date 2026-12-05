@@ -1,0 +1,74 @@
+import { app, BrowserWindow, dialog, globalShortcut } from 'electron';
+import { closeDatabase, openDatabase, type AppDb } from '../database/client';
+import { getSettings } from '../database/repositories/settings';
+import { registerAssetProtocol, registerAssetSchemePrivileges } from './asset-protocol';
+import { ensureSeedData, updateGameData } from './data-service';
+import { registerIpc, sendToAll } from './ipc';
+import { logger } from './logger';
+import { initUserDataPath, paths } from './paths';
+import { applySettingsSideEffects } from './settings-effects';
+import { checkForAppUpdates } from './updater';
+import { createMainWindow } from './windows/main-window';
+
+initUserDataPath();
+registerAssetSchemePrivileges();
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+}
+
+let db: AppDb | null = null;
+let mainWindow: BrowserWindow | null = null;
+
+process.on('uncaughtException', (e) => logger.error('Uncaught exception', e));
+process.on('unhandledRejection', (e) => logger.error('Unhandled rejection', e));
+
+app.on('second-instance', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+});
+
+app.whenReady().then(async () => {
+  logger.info(`Dota Companion ${app.getVersion()} starting`, { userData: paths.userData() });
+  try {
+    db = openDatabase({ file: paths.database(), migrationsFolder: paths.migrations() });
+    ensureSeedData(db);
+  } catch (e) {
+    logger.error('Database initialization failed', e);
+    dialog.showErrorBox('Dota Companion', `Не удалось открыть локальную базу данных:\n${(e as Error).message}`);
+    app.exit(1);
+    return;
+  }
+
+  registerAssetProtocol();
+  registerIpc(db);
+  const settings = getSettings(db);
+  applySettingsSideEffects(settings);
+  mainWindow = createMainWindow();
+
+  // Background refresh of game data (never blocks the UI; the local DB keeps working offline).
+  if (settings.autoUpdateData && process.env.NODE_ENV !== 'test') {
+    setTimeout(() => {
+      updateGameData(db!, (p) => sendToAll('data.progress', p)).catch(() => undefined);
+    }, 5000);
+  }
+  if (settings.autoUpdateApp) void checkForAppUpdates();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) mainWindow = createMainWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+  if (db) {
+    closeDatabase(db);
+    db = null;
+    logger.info('Database closed');
+  }
+});

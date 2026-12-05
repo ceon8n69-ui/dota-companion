@@ -15,11 +15,10 @@
     "isolatedModules": true,
     "allowImportingTsExtensions": false,
     "types": ["node", "vite/client"],
-    "baseUrl": ".",
     "paths": {
-      "@core/*": ["core/*"],
-      "@db/*": ["database/*"],
-      "@/*": ["src/*"]
+      "@core/*": ["./core/*"],
+      "@db/*": ["./database/*"],
+      "@/*": ["./src/*"]
     }
   },
   "include": ["electron", "src", "core", "database", "scripts", "tests", "*.config.ts"]

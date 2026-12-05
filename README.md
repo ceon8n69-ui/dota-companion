@@ -1,0 +1,64 @@
+# Dota Companion
+
+Windows desktop companion for Dota 2: Skin Studio (cosmetics catalog, custom sets, collection), hero and item reference, and, in later stages, draft analysis, builds, overlay and analytics.
+
+Status: **stages 1–3 done** (Desktop Foundation, Dota Data, Skin Studio). Architecture and engine interfaces for stages 4–8 are in place.
+
+## Quick start (Windows)
+
+```bash
+npm install
+npm run dev          # app with hot reload
+npm test             # unit tests (Vitest)
+npm run test:e2e     # build + end-to-end tests (Playwright + Electron)
+npm run dist:win     # NSIS installer in release/
+```
+
+Requirements: Node.js 22+, Windows 10/11 x64.
+
+> better-sqlite3 13 loads in both Node and Electron here. If the app reports a NODE_MODULE_VERSION mismatch on your machine, run `npx electron-builder install-app-deps` (and `npm rebuild better-sqlite3` before unit tests).
+
+## Data sources
+
+| Data | Source | Refresh |
+|---|---|---|
+| Heroes, abilities, talents, facets, items, patches | [odota/dotaconstants](https://github.com/odota/dotaconstants) | on start and on demand |
+| Cosmetics (`items_game.txt`), EN/RU names, hero loadout slots | [dotabuff/d2vpkr](https://github.com/dotabuff/d2vpkr), files extracted from the game VPK | on start and on demand |
+| Ownership | public Steam inventory (`steamcommunity.com/inventory/<id>/570/2`) | on demand |
+| Images | Steam CDN, cached in `%APPDATA%/Dota Companion/asset-cache` | lazily |
+
+The installer ships an offline seed (`resources/seed/bundle.json.gz`, built by `npm run seed:build`), so the app works without internet from the first start. Every row stores its upstream `source_id` and `data_version`.
+
+The game client is never modified. Skin Studio shows any loadout in the app; it does not apply cosmetics in real matches.
+
+## Layout
+
+```
+electron/          main process: windows, IPC (zod-validated), asset protocol, updater, logging
+core/              pure TypeScript, no Electron
+  kv/              Valve KeyValues parser
+  patch-manager/   source download, normalization into DataBundle
+  cosmetics-engine/ items_game parser, slot rules, loadout validation, Steam inventory
+  contracts/       typed IPC contract and settings schema
+  game-bridge/ draft-engine/ build-engine/ analytics-engine/   interfaces for stages 5–8
+database/          Drizzle schema, SQL migrations, repositories
+src/               React renderer (pages, components, styles)
+tests/unit/        Vitest, including tests on the real seed
+tests/e2e/         Playwright driving the built Electron app
+```
+
+## Compatibility rules (Skin Studio)
+
+Checked in the UI as you build and again in the main process before saving:
+
+- an item fits a slot when its `item_slot` matches, or the hero slot's `CanEquipFromSlotType` allows it (inclusions/exclusions honored);
+- items belong to the selected hero;
+- personas replace regular slots that have persona counterparts; persona-slot items require the persona;
+- two items that both replace the hero model raise a warning;
+- one item per slot, no duplicates.
+
+## Known limits
+
+- The 3D viewer is stage 4. Cosmetics data lists which items have game models; models themselves must come from legally available resources.
+- Cosmetic icon URLs on the Steam CDN are derived from `image_inventory`; if an icon is missing upstream the tile shows its name instead.
+- Ownership matching uses English market names. Non-cosmetic inventory entries (treasures, tickets) are reported as unmatched.

@@ -1,0 +1,60 @@
+import { Component, lazy, Suspense, type ReactNode } from 'react';
+import { createHashRouter, RouterProvider } from 'react-router-dom';
+import { AppShell } from './components/layout/AppShell';
+import { Button, Spinner } from './components/ui';
+import { PLANNED_MODULES } from './pages/Planned/modules';
+
+const Dashboard = lazy(() => import('./pages/Dashboard/DashboardPage'));
+const SkinStudio = lazy(() => import('./pages/SkinStudio/SkinStudioPage'));
+const Heroes = lazy(() => import('./pages/Heroes/HeroesPage'));
+const HeroDetail = lazy(() => import('./pages/Heroes/HeroDetailPage'));
+const Settings = lazy(() => import('./pages/Settings/SettingsPage'));
+const Planned = lazy(() => import('./pages/Planned/PlannedPage'));
+
+class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  override state = { error: null as Error | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  override componentDidCatch(error: Error) {
+    window.api?.logError(error.message, error.stack);
+  }
+  override render() {
+    if (!this.state.error) return this.props.children;
+    return (
+      <div role="alert" className="panel m-8 p-6">
+        <h2 className="font-display text-2xl font-semibold">Экран не загрузился</h2>
+        <p className="mt-2 text-muted">{this.state.error.message}</p>
+        <p className="mt-1 text-sm text-faint">Ошибка записана в журнал. Попробуйте открыть экран снова.</p>
+        <Button className="mt-4" onClick={() => this.setState({ error: null })}>
+          Открыть снова
+        </Button>
+      </div>
+    );
+  }
+}
+
+const page = (el: ReactNode) => (
+  <ErrorBoundary>
+    <Suspense fallback={<Spinner />}>{el}</Suspense>
+  </ErrorBoundary>
+);
+
+const router = createHashRouter([
+  {
+    path: '/',
+    element: <AppShell />,
+    children: [
+      { index: true, element: page(<Dashboard />) },
+      { path: 'skins', element: page(<SkinStudio />) },
+      { path: 'heroes', element: page(<Heroes />) },
+      { path: 'heroes/:id', element: page(<HeroDetail />) },
+      { path: 'settings', element: page(<Settings />) },
+      ...PLANNED_MODULES.map((m) => ({ path: m.path.slice(1), element: page(<Planned module={m} />) })),
+    ],
+  },
+]);
+
+export function App() {
+  return <RouterProvider router={router} />;
+}

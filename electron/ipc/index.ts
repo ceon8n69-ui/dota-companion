@@ -1,0 +1,149 @@
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  contract,
+  IPC_ERROR_PREFIX,
+  type Channel,
+  type ChannelOutput,
+  type MainEvents,
+} from '../../core/contracts/api';
+import { fetchDotaInventory, matchInventory, resolveSteamId } from '../../core/cosmetics-engine/steam-inventory';
+import { backupDatabase, type AppDb } from '../../database/client';
+import * as cosmetics from '../../database/repositories/cosmetics';
+import * as heroes from '../../database/repositories/heroes';
+import { currentDataVersion } from '../../database/repositories/ingest';
+import * as inventory from '../../database/repositories/inventory';
+import * as sets from '../../database/repositories/sets';
+import { getSettings, updateSettings } from '../../database/repositories/settings';
+import { fetchJson, fetchText, updateGameData } from '../data-service';
+import { logFilePath, logger } from '../logger';
+import { paths } from '../paths';
+import { checkForAppUpdates } from '../updater';
+import { applySettingsSideEffects } from '../settings-effects';
+
+type Handler<C extends Channel> = (input: any) => ChannelOutput<C> | Promise<ChannelOutput<C>>;
+
+/** Operations worth an info log line (mutations and network actions). */
+const LOGGED = new Set<Channel>([
+  'data.update',
+  'sets.save',
+  'sets.duplicate',
+  'sets.delete',
+  'inventory.sync',
+  'inventory.clear',
+  'settings.set',
+  'app.backupDatabase',
+]);
+
+export function sendToAll<E extends keyof MainEvents>(event: E, payload: MainEvents[E]): void {
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send(event, payload);
+}
+
+export function registerIpc(db: AppDb): void {
+  const handle = <C extends Channel>(channel: C, fn: Handler<C>) => {
+    ipcMain.handle(channel, async (_event, raw) => {
+      const schema = contract[channel];
+      const parsed = schema.safeParse(raw);
+      if (!parsed.success) {
+        const msg = parsed.error.issues.map((i) => i.message).join('; ');
+        logger.warn(`IPC ${channel}: invalid input`, msg);
+        throw new Error(`${IPC_ERROR_PREFIX}Некорректные данные: ${msg}`);
+      }
+      try {
+        const t0 = Date.now();
+        const out = await fn(parsed.data);
+        if (LOGGED.has(channel)) logger.info(`IPC ${channel} ok (${Date.now() - t0} ms)`);
+        return out;
+      } catch (e) {
+        logger.error(`IPC ${channel} failed`, e);
+        throw new Error(`${IPC_ERROR_PREFIX}${(e as Error).message}`);
+      }
+    });
+  };
+
+  handle('app.info', () => {
+    const v = currentDataVersion(db);
+    return {
+      appVersion: app.getVersion(),
+      isPackaged: app.isPackaged,
+      userDataPath: paths.userData(),
+      logPath: logFilePath(),
+      dataVersion: v?.version ?? null,
+      patch: v?.patch ?? null,
+      dataOrigin: v?.origin ?? null,
+      dataImportedAt: v?.importedAt ?? null,
+      stats: v?.stats ?? null,
+    };
+  });
+  handle('app.openLogs', async () => {
+    await shell.openPath(path.dirname(logFilePath()));
+  });
+  handle('app.backupDatabase', async () => {
+    const win = BrowserWindow.getFocusedWindow();
+    const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+    const defaultPath = path.join(paths.backups(), `dota-companion-${stamp}.sqlite`);
+    fs.mkdirSync(paths.backups(), { recursive: true });
+    let target = defaultPath;
+    if (process.env.NODE_ENV !== 'test' && win) {
+      const res = await dialog.showSaveDialog(win, {
+        defaultPath,
+        filters: [{ name: 'SQLite', extensions: ['sqlite'] }],
+      });
+      if (res.canceled || !res.filePath) return null;
+      target = res.filePath;
+    }
+    await backupDatabase(db, target);
+    return { path: target };
+  });
+  handle('app.checkForUpdates', () => checkForAppUpdates());
+  handle('app.openExternal', async (url: string) => {
+    if (!/^https:\/\//.test(url)) throw new Error('Разрешены только https-ссылки');
+    await shell.openExternal(url);
+  });
+
+  handle('data.update', () => updateGameData(db, (p) => sendToAll('data.progress', p)));
+
+  handle('heroes.list', () => heroes.listHeroes(db));
+  handle('heroes.get', (id: number) => heroes.getHero(db, id));
+  handle('items.list', () => heroes.listGameItems(db));
+
+  handle('cosmetics.search', (f) => cosmetics.searchCosmetics(db, f));
+  handle('cosmetics.get', (id: number) => cosmetics.getCosmetic(db, id));
+  handle('cosmetics.forHero', (id: number) => cosmetics.heroCosmeticsBundle(db, id));
+  handle('cosmetics.heroSlotNames', () => cosmetics.distinctSlotNames(db));
+  handle('cosmetics.toggleFavorite', (id: number) => cosmetics.toggleFavorite(db, id));
+  handle('cosmetics.markViewed', (id: number) => cosmetics.markViewed(db, id));
+  handle('cosmetics.recent', () => cosmetics.recentViews(db));
+
+  handle('sets.list', (input?: { heroId?: number | null }) => sets.listSets(db, input?.heroId));
+  handle('sets.get', (id: number) => sets.getSet(db, id));
+  handle('sets.save', (input) => sets.saveSet(db, input));
+  handle('sets.duplicate', (id: number) => sets.duplicateSet(db, id));
+  handle('sets.delete', (id: number) => sets.deleteSet(db, id));
+  handle('sets.toggleFavorite', (id: number) => sets.toggleSetFavorite(db, id));
+
+  handle('inventory.status', () => inventory.inventoryStatus(db));
+  handle('inventory.sync', async (input: string) => {
+    const steamId = await resolveSteamId(input, fetchText);
+    const assets = await fetchDotaInventory(steamId, fetchJson);
+    const { matches, unmatched } = matchInventory(assets, inventory.catalogNames(db));
+    inventory.replaceInventory(db, steamId, assets, matches);
+    updateSettings(db, { steamId });
+    logger.info(`Inventory synced: ${assets.length} assets, ${matches.size} matched, ${unmatched.length} unmatched`);
+    return { ...inventory.inventoryStatus(db), unmatchedNames: unmatched.slice(0, 200) };
+  });
+  handle('inventory.clear', () => inventory.clearInventory(db));
+  handle('collection.summary', () => cosmetics.collectionSummary(db));
+
+  handle('settings.get', () => getSettings(db));
+  handle('settings.set', (patch) => {
+    const next = updateSettings(db, patch);
+    applySettingsSideEffects(next);
+    return next;
+  });
+
+  ipcMain.on('log:renderer-error', (_e, payload: { message: string; stack?: string }) => {
+    logger.error('Renderer error:', payload?.message, payload?.stack ?? '');
+  });
+}

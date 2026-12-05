@@ -1,0 +1,162 @@
+import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const ROOT = path.resolve(__dirname, '../..');
+const SHOTS = path.join(ROOT, 'test-results/screens');
+let userData: string;
+
+async function launch(): Promise<{ app: ElectronApplication; win: Page; errors: string[] }> {
+  const app = await electron.launch({
+    args: [ROOT, '--no-sandbox'],
+    env: { ...process.env, NODE_ENV: 'test', APP_USER_DATA: userData },
+  });
+  const win = await app.firstWindow();
+  const errors: string[] = [];
+  win.on('pageerror', (e) => errors.push(e.message));
+  win.on('console', (m) => {
+    // Missing images are expected offline (they fall back to placeholders).
+    if (m.type() === 'error' && !/Failed to load resource|dc-asset/.test(m.text())) errors.push(m.text());
+  });
+  await win.setViewportSize({ width: 1440, height: 900 });
+  await win.waitForLoadState('domcontentloaded');
+  return { app, win, errors };
+}
+
+const shot = (win: Page, name: string) => win.screenshot({ path: path.join(SHOTS, `${name}.png`) });
+const nav = (win: Page, name: string) => win.getByRole('navigation', { name: 'Разделы' }).getByRole('link', { name });
+async function openTab(win: Page, name: RegExp) {
+  const tab = win.getByRole('tab', { name });
+  await tab.click();
+  await expect(tab).toHaveAttribute('aria-selected', 'true');
+}
+
+test.beforeAll(() => fs.mkdirSync(SHOTS, { recursive: true }));
+test.beforeEach(() => {
+  userData = fs.mkdtempSync(path.join(os.tmpdir(), 'dc-e2e-'));
+});
+test.afterEach(() => fs.rmSync(userData, { recursive: true, force: true }));
+
+test('every section opens without errors and works offline from the seed', async () => {
+  const { app, win, errors } = await launch();
+  await expect(win.getByRole('heading', { name: 'Главная' })).toBeVisible();
+  await expect(win.getByText(/Данные патча 7\.\d+/)).toBeVisible();
+  await expect(win.getByRole('region', { name: 'Новое в каталоге' }).getByRole('button').first()).toBeVisible();
+  await shot(win, '01-dashboard');
+
+  for (const [link, heading] of [
+    ['Skin Studio', 'Skin Studio'],
+    ['Герои и предметы', 'Герои и предметы'],
+    ['Draft Analyzer', 'Draft Analyzer'],
+    ['Build Assistant', 'Build Assistant'],
+    ['Live Overlay', 'Live Overlay'],
+    ['Аналитика', 'Аналитика и AI Coach'],
+    ['История матчей', 'История матчей'],
+    ['Настройки', 'Настройки'],
+  ]) {
+    await nav(win, link).click();
+    await expect(win.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+  }
+  await shot(win, '02-settings');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('catalog filters, item details and favorites', async () => {
+  const { app, win, errors } = await launch();
+  await nav(win, 'Skin Studio').click();
+  const grid = win.getByTestId('cosmetic-grid');
+  await expect(grid.getByRole('button').first()).toBeVisible();
+  await shot(win, '03-catalog');
+
+  await win.getByLabel('Герой').selectOption({ label: 'Phantom Assassin' });
+  await win.getByRole('button', { name: 'Arcana', exact: true }).click();
+  await expect(grid.getByRole('button', { name: /^Manifold Paradox,/ })).toBeVisible();
+  await win.getByRole('button', { name: 'Arcana', exact: true }).click();
+  await win.getByLabel('Слот').selectOption('weapon');
+  await win.getByLabel('Поиск по названию').fill('Manifold');
+  await grid.getByRole('button', { name: /^Manifold Paradox,/ }).click();
+
+  const sheet = win.getByRole('dialog');
+  await expect(sheet.getByText('Arcana')).toBeVisible();
+  await sheet.getByRole('button', { name: 'В избранное' }).click();
+  await expect(sheet.getByRole('button', { name: 'Убрать из избранного' })).toBeVisible();
+  await shot(win, '04-item-sheet');
+  await win.keyboard.press('Escape');
+
+  await win.getByRole('button', { name: 'Сбросить фильтры' }).click();
+  await win.getByRole('button', { name: 'Избранное' }).click();
+  await expect(grid.getByRole('button')).toHaveCount(1);
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('builder: mix items, catch conflicts, save, survive restart', async () => {
+  let { app, win, errors } = await launch();
+  await nav(win, 'Skin Studio').click();
+  await openTab(win, /Конструктор/);
+  await expect(win.getByText('Выберите героя', { exact: true }).first()).toBeAttached();
+  await win.getByLabel('Герой').selectOption({ label: 'Phantom Assassin' });
+  await expect(win.getByTestId('loadout-board')).toBeVisible();
+
+  // Official set fills slots, then replace the weapon with an item from another set.
+  const official = win.getByLabel('Официальный комплект');
+  await official.selectOption({ index: 1 });
+  const picker = win.getByRole('region', { name: 'Выбор предмета для слота' });
+  await picker.getByRole('button', { name: 'Оружие', exact: true }).click();
+  await picker.getByLabel('Поиск предмета для слота').fill('Manifold');
+  await picker.getByTestId('slot-candidates').getByRole('button', { name: /Manifold Paradox/ }).click();
+  await expect(win.getByTestId('loadout-board').getByRole('button', { name: /Оружие: Manifold Paradox/ })).toBeVisible();
+
+  await win.getByLabel('Название комплекта').fill('E2E Ночной убийца');
+  await win.getByRole('button', { name: 'Сохранить комплект' }).click();
+  await expect(win.getByRole('status').filter({ hasText: 'Комплект сохранён' })).toBeVisible();
+  await shot(win, '05-builder');
+  expect(errors).toEqual([]);
+  await app.close();
+
+  ({ app, win, errors } = await launch());
+  await nav(win, 'Skin Studio').click();
+  await openTab(win, /Мои комплекты/);
+  await expect(win.getByRole('heading', { name: 'E2E Ночной убийца' })).toBeVisible();
+  await win.getByRole('button', { name: 'Копировать' }).click();
+  await expect(win.getByRole('heading', { name: 'E2E Ночной убийца (копия)' })).toBeVisible();
+  for (const box of await win.getByRole('checkbox', { name: 'Сравнить' }).all()) await box.check();
+  await expect(win.getByRole('region', { name: 'Сравнение комплектов' })).toBeVisible();
+  await shot(win, '06-my-sets');
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('persona conflicts are blocked', async () => {
+  const { app, win } = await launch();
+  await nav(win, 'Skin Studio').click();
+  await openTab(win, /Конструктор/);
+  await expect(win.getByText('Выберите героя', { exact: true }).first()).toBeAttached();
+  await win.getByLabel('Герой').selectOption({ label: 'Invoker' });
+  const picker = win.getByRole('region', { name: 'Выбор предмета для слота' });
+  await picker.getByRole('button', { name: 'Голова', exact: true }).click();
+  await picker.getByTestId('slot-candidates').getByRole('button').first().click();
+  await picker.getByRole('button', { name: 'Персона', exact: true }).click();
+  await picker.getByTestId('slot-candidates').getByRole('button', { name: /Acolyte of the Lost Arts/ }).click();
+  await expect(win.getByRole('list', { name: 'Проверка совместимости' })).toContainText('конфликтует');
+  await expect(win.getByRole('button', { name: 'Сохранить комплект' })).toBeDisabled();
+  await shot(win, '07-persona-conflict');
+  await app.close();
+});
+
+test('hero reference', async () => {
+  const { app, win, errors } = await launch();
+  await nav(win, 'Герои и предметы').click();
+  await win.getByLabel('Поиск').fill('Phantom Assassin');
+  await win.getByRole('link', { name: /Phantom Assassin/ }).click();
+  await expect(win.getByRole('heading', { name: 'Phantom Assassin', level: 1 })).toBeVisible();
+  await expect(win.getByRole('heading', { name: 'Таланты' })).toBeVisible();
+  await shot(win, '08-hero');
+  await nav(win, 'Герои и предметы').click();
+  await win.getByRole('tab', { name: 'Предметы' }).click();
+  await expect(win.getByRole('heading', { name: 'Black King Bar' })).toBeVisible();
+  expect(errors).toEqual([]);
+  await app.close();
+});

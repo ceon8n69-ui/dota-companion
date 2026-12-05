@@ -1,0 +1,135 @@
+import { keepPreviousData, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { CosmeticSearch, SaveSetInput } from '@core/contracts/api';
+import type { SettingsPatch } from '@core/contracts/settings';
+import { invoke } from './api';
+
+export const queryClient = new QueryClient({
+  defaultOptions: { queries: { staleTime: 60_000, refetchOnWindowFocus: false, retry: 1 } },
+});
+
+export const qk = {
+  appInfo: ['app.info'] as const,
+  heroes: ['heroes'] as const,
+  hero: (id: number) => ['hero', id] as const,
+  items: ['items'] as const,
+  cosmetics: (f: CosmeticSearch) => ['cosmetics', f] as const,
+  cosmetic: (id: number) => ['cosmetic', id] as const,
+  heroCosmetics: (id: number) => ['heroCosmetics', id] as const,
+  slotNames: ['slotNames'] as const,
+  recent: ['recent'] as const,
+  sets: (heroId?: number | null) => ['sets', heroId ?? 'all'] as const,
+  set: (id: number) => ['set', id] as const,
+  inventory: ['inventory'] as const,
+  collection: ['collection'] as const,
+  settings: ['settings'] as const,
+};
+
+export const useAppInfo = () => useQuery({ queryKey: qk.appInfo, queryFn: () => invoke('app.info') });
+export const useHeroes = () => useQuery({ queryKey: qk.heroes, queryFn: () => invoke('heroes.list'), staleTime: Infinity });
+export const useHero = (id: number | null) =>
+  useQuery({ queryKey: qk.hero(id ?? 0), queryFn: () => invoke('heroes.get', id!), enabled: !!id });
+export const useGameItems = () => useQuery({ queryKey: qk.items, queryFn: () => invoke('items.list'), staleTime: Infinity });
+export const useCosmeticSearch = (f: CosmeticSearch) =>
+  useQuery({ queryKey: qk.cosmetics(f), queryFn: () => invoke('cosmetics.search', f), placeholderData: keepPreviousData });
+export const useCosmetic = (id: number | null) =>
+  useQuery({ queryKey: qk.cosmetic(id ?? 0), queryFn: () => invoke('cosmetics.get', id!), enabled: !!id });
+export const useHeroCosmetics = (heroId: number | null) =>
+  useQuery({ queryKey: qk.heroCosmetics(heroId ?? 0), queryFn: () => invoke('cosmetics.forHero', heroId!), enabled: !!heroId });
+export const useSlotNames = () =>
+  useQuery({ queryKey: qk.slotNames, queryFn: () => invoke('cosmetics.heroSlotNames'), staleTime: Infinity });
+export const useRecent = () => useQuery({ queryKey: qk.recent, queryFn: () => invoke('cosmetics.recent') });
+export const useSets = (heroId?: number | null) =>
+  useQuery({ queryKey: qk.sets(heroId), queryFn: () => invoke('sets.list', { heroId: heroId ?? null }) });
+export const useInventoryStatus = () => useQuery({ queryKey: qk.inventory, queryFn: () => invoke('inventory.status') });
+export const useCollection = () => useQuery({ queryKey: qk.collection, queryFn: () => invoke('collection.summary') });
+export const useSettings = () => useQuery({ queryKey: qk.settings, queryFn: () => invoke('settings.get') });
+
+/** Invalidate everything that depends on ownership / favorites. */
+function invalidateCosmetics(qc: QueryClient) {
+  void qc.invalidateQueries({ queryKey: ['cosmetics'] });
+  void qc.invalidateQueries({ queryKey: ['cosmetic'] });
+  void qc.invalidateQueries({ queryKey: ['heroCosmetics'] });
+  void qc.invalidateQueries({ queryKey: qk.recent });
+  void qc.invalidateQueries({ queryKey: qk.collection });
+}
+
+export function useToggleFavorite() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => invoke('cosmetics.toggleFavorite', id),
+    onSuccess: () => invalidateCosmetics(qc),
+  });
+}
+
+export function useSaveSet() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SaveSetInput) => invoke('sets.save', input),
+    onSuccess: (res) => {
+      if (res.ok) {
+        void qc.invalidateQueries({ queryKey: ['sets'] });
+        void qc.invalidateQueries({ queryKey: qk.collection });
+      }
+    },
+  });
+}
+
+export function useSetActions() {
+  const qc = useQueryClient();
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: ['sets'] });
+    void qc.invalidateQueries({ queryKey: qk.collection });
+  };
+  return {
+    duplicate: useMutation({ mutationFn: (id: number) => invoke('sets.duplicate', id), onSuccess: done }),
+    remove: useMutation({ mutationFn: (id: number) => invoke('sets.delete', id), onSuccess: done }),
+    favorite: useMutation({ mutationFn: (id: number) => invoke('sets.toggleFavorite', id), onSuccess: done }),
+  };
+}
+
+export function useInventorySync() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (steamInput: string) => invoke('inventory.sync', steamInput),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.inventory });
+      void qc.invalidateQueries({ queryKey: qk.settings });
+      invalidateCosmetics(qc);
+    },
+  });
+}
+
+export function useInventoryClear() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => invoke('inventory.clear'),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.inventory });
+      invalidateCosmetics(qc);
+    },
+  });
+}
+
+export function useUpdateSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: SettingsPatch) => invoke('settings.set', patch),
+    onSuccess: (s) => qc.setQueryData(qk.settings, s),
+  });
+}
+
+export function useDataUpdate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => invoke('data.update'),
+    onSuccess: (res) => {
+      if (res.updated) void qc.invalidateQueries();
+      else void qc.invalidateQueries({ queryKey: qk.appInfo });
+    },
+  });
+}
+
+/** Display language for cosmetic names (user setting). */
+export function useNameLang(): 'en' | 'ru' {
+  return useSettings().data?.cosmeticNameLanguage ?? 'en';
+}
