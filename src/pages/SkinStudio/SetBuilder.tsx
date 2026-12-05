@@ -299,7 +299,7 @@ export function SetBuilder({ target, onSaved }: { target: BuilderTarget; onSaved
               ))}
             </div>
             <Input aria-label="Поиск предмета для слота" placeholder="Найти предмет" value={pickerQuery} onChange={(e) => setPickerQuery(e.target.value)} />
-            <div className="mt-3 grid max-h-[calc(100vh-380px)] grid-cols-3 gap-2 overflow-y-auto pr-1" data-testid="slot-candidates">
+            <div className="mt-3 grid max-h-[calc(100vh-380px)] auto-rows-max grid-cols-3 gap-2 overflow-y-auto pr-1" data-testid="slot-candidates">
               {candidates.length === 0 && <p className="col-span-3 py-6 text-center text-sm text-muted">Для этого слота нет предметов</p>}
               {candidates.map((it) => (
                 <CosmeticTile

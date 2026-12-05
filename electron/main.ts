@@ -4,6 +4,7 @@ import { getSettings } from '../database/repositories/settings';
 import { autoBackup } from './backup';
 import { registerAssetProtocol, registerAssetSchemePrivileges } from './asset-protocol';
 import { ensureSeedData, updateGameData } from './data-service';
+import { syncDraft } from './draft-service';
 import { registerIpc, sendToAll } from './ipc';
 import { logger } from './logger';
 import { registerModelProtocol } from './model-library';
@@ -57,6 +58,11 @@ app.whenReady().then(async () => {
     }, 5000);
   }
   if (settings.autoUpdateApp) void checkForAppUpdates();
+  if (settings.autoUpdateData && process.env.NODE_ENV !== 'test') {
+    setTimeout(() => {
+      syncDraft(db!, getSettings(db!).draftBracket, (p) => sendToAll('draft.progress', p)).catch(() => undefined);
+    }, 30_000);
+  }
   if (process.env.NODE_ENV !== 'test') void autoBackup(db);
 
   app.on('activate', () => {

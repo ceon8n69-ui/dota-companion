@@ -8,6 +8,7 @@ export const settingsSchema = z.object({
   cosmeticNameLanguage: z.enum(['en', 'ru']).default('en'),
   launchOnStartup: z.boolean().default(false),
   modelLibraryPath: z.string().nullable().default(null),
+  draftBracket: z.enum(['herald_guardian', 'crusader_archon', 'legend_ancient', 'divine_immortal', 'all']).default('legend_ancient'),
   hotkeys: z
     .object({
       toggleOverlay: z.string().default('CommandOrControl+Shift+O'),

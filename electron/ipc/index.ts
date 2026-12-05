@@ -24,6 +24,7 @@ import { applySettingsSideEffects } from '../settings-effects';
 import * as models from '../../database/repositories/models';
 import { importModelFolder, modelUrl } from '../model-library';
 import { createSkinViewerWindow } from '../windows/skin-viewer-window';
+import { analyze, draftStatus, syncDraft } from '../draft-service';
 
 type Handler<C extends Channel> = (input: any) => ChannelOutput<C> | Promise<ChannelOutput<C>>;
 
@@ -39,6 +40,7 @@ const LOGGED = new Set<Channel>([
   'app.backupDatabase',
   'models.importFolder',
   'models.clear',
+  'draft.sync',
 ]);
 
 export function sendToAll<E extends keyof MainEvents>(event: E, payload: MainEvents[E]): void {
@@ -160,6 +162,10 @@ export function registerIpc(db: AppDb): void {
   handle('viewer.openWindow', ({ heroId, setId }: { heroId: number; setId?: number | null }) => {
     createSkinViewerWindow(heroId, setId ?? undefined);
   });
+
+  handle('draft.status', (bracket) => draftStatus(db, bracket));
+  handle('draft.sync', (bracket) => syncDraft(db, bracket, (p) => sendToAll('draft.progress', p)));
+  handle('draft.analyze', ({ bracket, ...state }) => analyze(db, bracket, state));
 
   handle('settings.get', () => getSettings(db));
   handle('settings.set', (patch) => {

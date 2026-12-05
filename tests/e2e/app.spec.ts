@@ -209,3 +209,61 @@ test('3D viewer: import models, render hero with items, compare, detach', async 
   expect(errors).toEqual([]);
   await app.close();
 });
+
+test('draft analyzer: sync statistics from (mock) OpenDota, analyse picks, explain', async () => {
+  // Local stand-in for the OpenDota Explorer that serves a real one-day sample.
+  const http = await import('node:http');
+  const fixture = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/draft/divine-day.json'), 'utf8'));
+  let requests = 0;
+  const server = http.createServer((req, res) => {
+    requests++;
+    const sql = decodeURIComponent((req.url ?? '').split('sql=')[1] ?? '');
+    let rows: unknown[];
+    if (sql.includes('player_matches')) rows = [{ hero: 14, pos: 4, games: 40 }, { hero: 44, pos: 1, games: 30 }];
+    else if (sql.includes('unnest(r) y WHERE x < y')) rows = fixture.synergy.map(([a, b, games, w]: number[]) => ({ a, b, games, a_wins: w }));
+    else if (sql.includes('unnest(d) y')) rows = fixture.matchups.map(([a, b, games, w]: number[]) => ({ a, b, games, a_wins: w }));
+    else rows = fixture.heroes.map(([hero, games, wins]: number[]) => ({ hero, games, wins }));
+    res.writeHead(200, { 'content-type': 'application/json', 'x-rate-limit-remaining-day': '2500' });
+    res.end(JSON.stringify({ rows, err: null }));
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  const port = (server.address() as { port: number }).port;
+
+  const app = await electron.launch({
+    args: [ROOT, '--no-sandbox'],
+    env: { ...process.env, NODE_ENV: 'test', APP_USER_DATA: userData, OPENDOTA_BASE: `http://127.0.0.1:${port}/api`, OPENDOTA_DELAY_MS: '0' },
+  });
+  const win = await app.firstWindow();
+  const errors: string[] = [];
+  win.on('pageerror', (e) => errors.push(e.message));
+  await win.setViewportSize({ width: 1440, height: 900 });
+  await nav(win, 'Draft Analyzer').click();
+  await win.getByLabel('Ранг').selectOption('divine_immortal');
+  await expect(win.getByText('Нет статистики для этого ранга')).toBeVisible();
+  await win.getByRole('button', { name: 'Загрузить статистику' }).click();
+  await expect(win.getByRole('heading', { name: 'Кого взять' })).toBeVisible({ timeout: 60_000 });
+  expect(requests).toBeGreaterThan(3);
+
+  const pool = win.getByTestId('hero-pool');
+  for (const h of ['Pudge', 'Lion']) await pool.getByRole('button', { name: h, exact: true }).click();
+  await win.getByRole('button', { name: /^Тьма 1/ }).click();
+  for (const h of ['Rubick', 'Windranger']) await pool.getByRole('button', { name: h, exact: true }).click();
+  await win.getByRole('button', { name: 'Отметить как моего героя' }).first().click();
+
+  const analysis = win.getByRole('region', { name: 'Анализ драфта' });
+  await expect(analysis.getByLabel('Оценка шансов')).toBeVisible();
+  await expect(analysis.getByRole('region', { name: 'Угрозы' })).toContainText('Pudge против Rubick');
+  const first = analysis.getByRole('region', { name: 'Рекомендации' }).getByRole('listitem').first();
+  await first.getByRole('button').click();
+  await expect(first).toContainText('побед в');
+  await shot(win, '10-draft');
+
+  // Statistics are stored locally: a restart works without the API.
+  await app.close();
+  server.close();
+  const again = await launch();
+  await nav(again.win, 'Draft Analyzer').click();
+  await expect(again.win.getByRole('heading', { name: 'Кого взять' })).toBeVisible();
+  expect(errors).toEqual([]);
+  await again.app.close();
+});

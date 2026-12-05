@@ -86,8 +86,10 @@ export default function SettingsPage() {
         <dl className="grid grid-cols-2 gap-y-1.5 text-sm">
           <dt className="text-muted">Открыть Skin Studio</dt>
           <dd className="text-right font-medium">{hotkeyLabel(s.hotkeys.openSkinStudio)}</dd>
+          <dt className="text-muted">Открыть Draft Analyzer</dt>
+          <dd className="text-right font-medium">{hotkeyLabel(s.hotkeys.draftAnalyzer)}</dd>
         </dl>
-        <p className="mt-2 text-xs text-faint">Клавиши Overlay и Draft Analyzer появятся вместе с этими модулями.</p>
+        <p className="mt-2 text-xs text-faint">Клавиша Overlay появится вместе с модулем Live Overlay.</p>
       </section>
 
       <section className="panel p-5">

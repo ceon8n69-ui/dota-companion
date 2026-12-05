@@ -136,7 +136,7 @@ export default function DashboardPage() {
 
       <section className="panel p-5" aria-label="План разработки">
         <h2 className="font-display text-xl font-semibold">Дальше в разработке</h2>
-        <ul className="mt-3 grid grid-cols-5 gap-3">
+        <ul className="mt-3 grid grid-cols-4 gap-3">
           {PLANNED_MODULES.map((m) => (
             <li key={m.path}>
               <Link to={m.path} className="block rounded-md border border-line p-3 hover:border-line-strong">

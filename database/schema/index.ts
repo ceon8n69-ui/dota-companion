@@ -262,3 +262,72 @@ export const viewerPresets = sqliteTable('viewer_presets', {
   camera: text('camera', { mode: 'json' }).$type<{ position: number[]; target: number[] }>(),
   isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
 });
+
+/* ───────── Draft statistics (stage 5): daily aggregates from OpenDota ───────── */
+
+export const draftStatDays = sqliteTable(
+  'draft_stat_days',
+  {
+    patch: text('patch').notNull(),
+    bracket: text('bracket').notNull(),
+    day: integer('day').notNull(), // UTC day start, unix seconds
+    matches: integer('matches').notNull(),
+    complete: integer('complete', { mode: 'boolean' }).notNull(),
+    fetchedAt: integer('fetched_at').notNull(),
+    source: text('source').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.patch, t.bracket, t.day] })],
+);
+
+export const draftHeroStats = sqliteTable(
+  'draft_hero_stats',
+  {
+    patch: text('patch').notNull(),
+    bracket: text('bracket').notNull(),
+    day: integer('day').notNull(),
+    heroId: integer('hero_id').notNull(),
+    games: integer('games').notNull(),
+    wins: integer('wins').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.patch, t.bracket, t.day, t.heroId] })],
+);
+
+export const draftMatchups = sqliteTable(
+  'draft_matchups',
+  {
+    patch: text('patch').notNull(),
+    bracket: text('bracket').notNull(),
+    day: integer('day').notNull(),
+    heroA: integer('hero_a').notNull(),
+    heroB: integer('hero_b').notNull(),
+    games: integer('games').notNull(),
+    aWins: integer('a_wins').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.patch, t.bracket, t.day, t.heroA, t.heroB] })],
+);
+
+export const draftSynergy = sqliteTable(
+  'draft_synergy',
+  {
+    patch: text('patch').notNull(),
+    bracket: text('bracket').notNull(),
+    day: integer('day').notNull(),
+    heroA: integer('hero_a').notNull(),
+    heroB: integer('hero_b').notNull(),
+    games: integer('games').notNull(),
+    aWins: integer('a_wins').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.patch, t.bracket, t.day, t.heroA, t.heroB] })],
+);
+
+export const heroPositions = sqliteTable(
+  'hero_positions',
+  {
+    heroId: integer('hero_id').notNull(),
+    position: integer('position').notNull(),
+    games: integer('games').notNull(),
+    fetchedAt: integer('fetched_at').notNull(),
+    source: text('source').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.heroId, t.position] })],
+);

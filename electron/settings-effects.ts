@@ -26,6 +26,7 @@ export function applySettingsSideEffects(s: AppSettings): void {
     }
   };
   bind(s.hotkeys.openSkinStudio, () => focusAndNavigate('/skins'));
+  bind(s.hotkeys.draftAnalyzer, () => focusAndNavigate('/draft'));
 
   if (app.isPackaged && process.platform === 'win32') {
     app.setLoginItemSettings({ openAtLogin: s.launchOnStartup });

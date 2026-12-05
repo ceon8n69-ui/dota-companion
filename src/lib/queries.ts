@@ -1,5 +1,6 @@
 import { keepPreviousData, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { CosmeticSearch, SaveSetInput, ViewerPreset } from '@core/contracts/api';
+import type { ChannelInput, CosmeticSearch, SaveSetInput, ViewerPreset } from '@core/contracts/api';
+import type { RankBracket } from '@core/draft-engine/types';
 import type { SettingsPatch } from '@core/contracts/settings';
 import { invoke } from './api';
 
@@ -178,3 +179,27 @@ export function useModelClear() {
     },
   });
 }
+
+/* ───────── Draft analyzer ───────── */
+
+export const useDraftStatus = (bracket: RankBracket) =>
+  useQuery({ queryKey: ['draft.status', bracket], queryFn: () => invoke('draft.status', bracket) });
+
+export function useDraftSync() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (bracket: RankBracket) => invoke('draft.sync', bracket),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['draft.status'] });
+      void qc.invalidateQueries({ queryKey: ['draft.analyze'] });
+    },
+  });
+}
+
+export const useDraftAnalysis = (input: ChannelInput<'draft.analyze'>, enabled: boolean) =>
+  useQuery({
+    queryKey: ['draft.analyze', input],
+    queryFn: () => invoke('draft.analyze', input),
+    enabled,
+    placeholderData: keepPreviousData,
+  });

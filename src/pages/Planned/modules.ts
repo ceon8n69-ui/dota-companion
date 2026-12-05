@@ -9,19 +9,6 @@ export interface PlannedModule {
 /** Modules scheduled for later stages (spec section 10). Shown honestly instead of mock screens. */
 export const PLANNED_MODULES: PlannedModule[] = [
   {
-    path: '/draft',
-    title: 'Draft Analyzer',
-    stage: 5,
-    purpose: 'Анализ пиков с учётом патча, рейтинга и позиций.',
-    features: [
-      'Определение выбранных героев, ручной и автоматический режим',
-      'Контрпики и синергия с объяснением каждого вывода',
-      'Предполагаемые позиции и оценка силы команд',
-      'Угрозы для вашего героя и рекомендации по выбору',
-      'Отметка достоверности статистики (размер выборки)',
-    ],
-  },
-  {
     path: '/builds',
     title: 'Build Assistant',
     stage: 6,

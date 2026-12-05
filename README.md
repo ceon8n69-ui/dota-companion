@@ -2,7 +2,7 @@
 
 Windows desktop companion for Dota 2: Skin Studio (cosmetics catalog, custom sets, collection), hero and item reference, and, in later stages, draft analysis, builds, overlay and analytics.
 
-Status: **stages 1–4 done** (Desktop Foundation, Dota Data, Skin Studio, 3D Viewer). Architecture and engine interfaces for stages 5–8 are in place.
+Status: **stages 1–5 done** (Desktop Foundation, Dota Data, Skin Studio, 3D Viewer, Draft Analyzer). Architecture and engine interfaces for stages 6–8 are in place.
 
 ## Quick start (Windows)
 
@@ -70,6 +70,12 @@ The app ships no Valve models. Point it (Settings → 3D-модели, or the em
 - particle effects are not rendered (exports don't carry them)
 
 `node scripts/make-test-models.mjs` regenerates the rigged test models used by the tests (no game assets).
+
+## Draft Analyzer (stage 5)
+
+Statistics come from the OpenDota Explorer (read-only SQL over public match data): ranked All Pick matches of the current patch, per rank bracket, aggregated per UTC day — hero win rates, head-to-head matchups and same-team pairs. Days are fetched once (today's partial day is refreshed every 6 h), stored in SQLite and summed locally, so analysis works offline. About 3 requests per day of patch, throttled under OpenDota's free limit (60/min, ~3000/day). Positions come from parsed pro matches (lane + last-hit rank, 90 days) blended with hero roles.
+
+Model (`core/draft-engine/engine.ts`): additive logistic model — hero win-rate log-odds, plus residuals of matchups and synergies over what win rates predict, with small samples shrunk to the expectation. Every suggestion lists its evidence (win %, games) and a confidence level. Automatic draft detection arrives with the Live Overlay (GSI, stage 7).
 
 ## Known limits
 

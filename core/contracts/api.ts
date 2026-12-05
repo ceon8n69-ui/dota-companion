@@ -5,6 +5,8 @@
 import { z } from 'zod';
 import type { CompatRule, LoadoutIssue, LoadoutSlot } from '../cosmetics-engine/loadout';
 import { settingsPatchSchema, type AppSettings } from './settings';
+import type { DraftAnalysis, RankBracket } from '../draft-engine/types';
+import type { SyncProgress, SyncResult } from '../draft-engine/sync';
 
 /* ───────── DTOs ───────── */
 
@@ -223,6 +225,17 @@ export interface ViewerPreset {
   autoRotate: boolean;
 }
 
+export interface DraftStatus {
+  patch: string | null;
+  patchStart: number | null;
+  bracket: RankBracket;
+  days: number;
+  expectedDays: number;
+  matches: number;
+  lastFetchedAt: number | null;
+  syncing: boolean;
+}
+
 /* ───────── Input schemas ───────── */
 
 const id = z.number().int().positive();
@@ -250,6 +263,8 @@ export const saveSetSchema = z.object({
   assignments: z.record(z.string(), id),
 });
 export type SaveSetInput = z.infer<typeof saveSetSchema>;
+
+const bracketSchema = z.enum(['herald_guardian', 'crusader_archon', 'legend_ancient', 'divine_immortal', 'all']);
 
 export const contract = {
   'app.info': z.void(),
@@ -289,6 +304,17 @@ export const contract = {
     autoRotate: z.boolean(),
   }),
   'viewer.openWindow': z.object({ heroId: id, setId: id.nullable().optional() }),
+  'draft.status': bracketSchema,
+  'draft.sync': bracketSchema,
+  'draft.analyze': z.object({
+    bracket: bracketSchema,
+    radiant: z.array(id).max(5),
+    dire: z.array(id).max(5),
+    bans: z.array(id).max(24),
+    mySide: z.enum(['radiant', 'dire']),
+    myPosition: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).nullable(),
+    myHeroId: id.nullable(),
+  }),
   'settings.get': z.void(),
   'settings.set': settingsPatchSchema,
 } as const;
@@ -329,6 +355,9 @@ export interface ContractOutputs {
   'viewer.getPreset': ViewerPreset;
   'viewer.savePreset': ViewerPreset;
   'viewer.openWindow': void;
+  'draft.status': DraftStatus;
+  'draft.sync': SyncResult;
+  'draft.analyze': DraftAnalysis;
   'settings.get': AppSettings;
   'settings.set': AppSettings;
 }
@@ -340,6 +369,7 @@ export type ChannelOutput<C extends Channel> = ContractOutputs[C];
 export interface MainEvents {
   'data.progress': DataProgress;
   'navigate': string;
+  'draft.progress': SyncProgress;
 }
 
 /** Shape of window.api exposed by preload. */
