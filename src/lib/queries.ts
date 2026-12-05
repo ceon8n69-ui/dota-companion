@@ -203,3 +203,14 @@ export const useDraftAnalysis = (input: ChannelInput<'draft.analyze'>, enabled: 
     enabled,
     placeholderData: keepPreviousData,
   });
+
+/* ───────── Build assistant ───────── */
+
+export const useBuild = (input: ChannelInput<'builds.recommend'> | null) =>
+  useQuery({
+    queryKey: ['builds.recommend', input],
+    queryFn: () => invoke('builds.recommend', input!),
+    enabled: !!input,
+    placeholderData: keepPreviousData,
+    staleTime: 5 * 60_000,
+  });

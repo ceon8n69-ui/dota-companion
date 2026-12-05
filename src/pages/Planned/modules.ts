@@ -9,19 +9,6 @@ export interface PlannedModule {
 /** Modules scheduled for later stages (spec section 10). Shown honestly instead of mock screens. */
 export const PLANNED_MODULES: PlannedModule[] = [
   {
-    path: '/builds',
-    title: 'Build Assistant',
-    stage: 6,
-    purpose: 'Ситуационные сборки под конкретный драфт.',
-    features: [
-      'Популярная сборка и сборка против вражеского драфта',
-      'Защитные, атакующие и ситуативные предметы с приоритетом',
-      'Порядок прокачки способностей и таланты',
-      'Объяснение, почему предмет полезен именно в этом матче',
-      'Анализ эффективности собственных сборок',
-    ],
-  },
-  {
     path: '/overlay',
     title: 'Live Overlay',
     stage: 7,

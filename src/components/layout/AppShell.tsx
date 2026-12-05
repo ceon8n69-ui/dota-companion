@@ -30,7 +30,7 @@ const NAV: NavItem[] = [
   { to: '/skins', label: 'Skin Studio', icon: Shirt },
   { to: '/heroes', label: 'Герои и предметы', icon: Users },
   { to: '/draft', label: 'Draft Analyzer', icon: Swords },
-  { to: '/builds', label: 'Build Assistant', icon: Layers, stage: 6 },
+  { to: '/builds', label: 'Build Assistant', icon: Layers },
   { to: '/overlay', label: 'Live Overlay', icon: MonitorSmartphone, stage: 7 },
   { to: '/analytics', label: 'Аналитика', icon: BarChart3, stage: 8 },
   { to: '/matches', label: 'История матчей', icon: History, stage: 8 },

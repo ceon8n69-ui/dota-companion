@@ -1,5 +1,6 @@
 import { RefreshCw, Search, Star, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { RANK_BRACKETS, type Confidence, type DraftAnalysis, type Position, type RankBracket } from '@core/draft-engine/types';
 import type { HeroListItem } from '@core/contracts/api';
 import { Button, EmptyState, ErrorNote, GameImage, Input, PageHeader, Select, Spinner } from '@/components/ui';
@@ -338,7 +339,12 @@ function AnalysisView({ a, heroById, lastFetchedAt }: { a: DraftAnalysis; heroBy
 
       {a.threats.length > 0 && (
         <section aria-label="Угрозы">
-          <h3 className="mb-2 font-display text-xl font-semibold">Угрозы для вашего героя</h3>
+          <div className="mb-2 flex items-baseline justify-between">
+            <h3 className="font-display text-xl font-semibold">Угрозы для вашего героя</h3>
+            <Link to="/builds" className="text-sm text-sky hover:underline">
+              Сборка против этого драфта
+            </Link>
+          </div>
           <ul className="space-y-1 text-sm">
             {a.threats.map((t) => (
               <li key={t.heroId} className="flex gap-2">

@@ -2,7 +2,7 @@
 
 Windows desktop companion for Dota 2: Skin Studio (cosmetics catalog, custom sets, collection), hero and item reference, and, in later stages, draft analysis, builds, overlay and analytics.
 
-Status: **stages 1–5 done** (Desktop Foundation, Dota Data, Skin Studio, 3D Viewer, Draft Analyzer). Architecture and engine interfaces for stages 6–8 are in place.
+Status: **stages 1–6 done** (Desktop Foundation, Dota Data, Skin Studio, 3D Viewer, Draft Analyzer, Build Assistant). Architecture and engine interfaces for stages 7–8 are in place.
 
 ## Quick start (Windows)
 
@@ -76,6 +76,14 @@ The app ships no Valve models. Point it (Settings → 3D-модели, or the em
 Statistics come from the OpenDota Explorer (read-only SQL over public match data): ranked All Pick matches of the current patch, per rank bracket, aggregated per UTC day — hero win rates, head-to-head matchups and same-team pairs. Days are fetched once (today's partial day is refreshed every 6 h), stored in SQLite and summed locally, so analysis works offline. About 3 requests per day of patch, throttled under OpenDota's free limit (60/min, ~3000/day). Positions come from parsed pro matches (lane + last-hit rank, 90 days) blended with hero roles.
 
 Model (`core/draft-engine/engine.ts`): additive logistic model — hero win-rate log-odds, plus residuals of matchups and synergies over what win rates predict, with small samples shrunk to the expectation. Every suggestion lists its evidence (win %, games) and a confidence level. Automatic draft detection arrives with the Live Overlay (GSI, stage 7).
+
+## Build Assistant (stage 6)
+
+- Popular build: parsed pro games of the hero in the current and previous patch (OpenDota Explorer `player_matches`: purchase log, skill order, result). Items are split into start / early / core / late by median purchase time; components that are later combined (e.g. Perseverance → Battle Fury) are filtered out; win rates and alternatives are shown with sample sizes.
+- Public numbers: OpenDota `scenarios/itemTimings` (parsed public matches) — item win rates on the hero.
+- Against the draft: rules in `core/build-engine/rules.ts` fire on enemy traits detected from current-patch ability texts and hero roles (disables, magic damage, invisibility, evasion, illusions, summons, healing, passives, escape heroes). Each suggestion names the enemy abilities that triggered it; items missing from the current patch are skipped.
+- Skill order and talents: most common choice per level / tier in pro games, with share and games.
+- Data per hero is cached for 24 h and works offline from the cache.
 
 ## Known limits
 

@@ -25,6 +25,7 @@ import * as models from '../../database/repositories/models';
 import { importModelFolder, modelUrl } from '../model-library';
 import { createSkinViewerWindow } from '../windows/skin-viewer-window';
 import { analyze, draftStatus, syncDraft } from '../draft-service';
+import { recommend } from '../build-service';
 
 type Handler<C extends Channel> = (input: any) => ChannelOutput<C> | Promise<ChannelOutput<C>>;
 
@@ -166,6 +167,8 @@ export function registerIpc(db: AppDb): void {
   handle('draft.status', (bracket) => draftStatus(db, bracket));
   handle('draft.sync', (bracket) => syncDraft(db, bracket, (p) => sendToAll('draft.progress', p)));
   handle('draft.analyze', ({ bracket, ...state }) => analyze(db, bracket, state));
+
+  handle('builds.recommend', (input) => recommend(db, input));
 
   handle('settings.get', () => getSettings(db));
   handle('settings.set', (patch) => {

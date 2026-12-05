@@ -12,6 +12,7 @@ const Settings = lazy(() => import('./pages/Settings/SettingsPage'));
 const Planned = lazy(() => import('./pages/Planned/PlannedPage'));
 const ViewerWindow = lazy(() => import('./pages/Viewer/ViewerWindowPage'));
 const DraftAnalyzer = lazy(() => import('./pages/DraftAnalyzer/DraftAnalyzerPage'));
+const BuildAssistant = lazy(() => import('./pages/BuildAssistant/BuildAssistantPage'));
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   override state = { error: null as Error | null };
@@ -54,6 +55,7 @@ const router = createHashRouter([
       { path: 'heroes/:id', element: page(<HeroDetail />) },
       { path: 'settings', element: page(<Settings />) },
       { path: 'draft', element: page(<DraftAnalyzer />) },
+      { path: 'builds', element: page(<BuildAssistant />) },
       ...PLANNED_MODULES.map((m) => ({ path: m.path.slice(1), element: page(<Planned module={m} />) })),
     ],
   },

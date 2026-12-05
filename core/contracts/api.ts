@@ -7,6 +7,7 @@ import type { CompatRule, LoadoutIssue, LoadoutSlot } from '../cosmetics-engine/
 import { settingsPatchSchema, type AppSettings } from './settings';
 import type { DraftAnalysis, RankBracket } from '../draft-engine/types';
 import type { SyncProgress, SyncResult } from '../draft-engine/sync';
+import type { BuildRecommendation } from '../build-engine/types';
 
 /* ───────── DTOs ───────── */
 
@@ -236,6 +237,11 @@ export interface DraftStatus {
   syncing: boolean;
 }
 
+export interface BuildResultDto extends BuildRecommendation {
+  dataFetchedAt: number | null;
+  offline: boolean;
+}
+
 /* ───────── Input schemas ───────── */
 
 const id = z.number().int().positive();
@@ -315,6 +321,12 @@ export const contract = {
     myPosition: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).nullable(),
     myHeroId: id.nullable(),
   }),
+  'builds.recommend': z.object({
+    heroId: id,
+    enemies: z.array(id).max(5),
+    position: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).nullable(),
+    refresh: z.boolean().optional(),
+  }),
   'settings.get': z.void(),
   'settings.set': settingsPatchSchema,
 } as const;
@@ -358,6 +370,7 @@ export interface ContractOutputs {
   'draft.status': DraftStatus;
   'draft.sync': SyncResult;
   'draft.analyze': DraftAnalysis;
+  'builds.recommend': BuildResultDto;
   'settings.get': AppSettings;
   'settings.set': AppSettings;
 }

@@ -267,3 +267,57 @@ test('draft analyzer: sync statistics from (mock) OpenDota, analyse picks, expla
   expect(errors).toEqual([]);
   await again.app.close();
 });
+
+test('build assistant: popular build, counter items with reasons, skills and talents', async () => {
+  const http = await import('node:http');
+  const fx = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/builds/pa.json'), 'utf8'));
+  const server = http.createServer((req, res) => {
+    const url = req.url ?? '';
+    let body: unknown;
+    if (url.includes('/scenarios/itemTimings')) {
+      body = fx.timings.map(([item, time, games, wins]: [string, number, number, number]) => ({ hero_id: 44, item, time, games: String(games), wins: String(wins) }));
+    } else {
+      const sql = decodeURIComponent(url.split('sql=')[1] ?? '');
+      const rows = sql.includes('purchase_log')
+        ? fx.pro.map((g: { w: number; s: number[]; p: Array<[string, number]> }) => ({ skills: g.s, purchases: g.p.map(([key, time]) => ({ key, time })), win: !!g.w }))
+        : [];
+      body = { rows, err: null };
+    }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(body));
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  const port = (server.address() as { port: number }).port;
+  const app = await electron.launch({
+    args: [ROOT, '--no-sandbox'],
+    env: { ...process.env, NODE_ENV: 'test', APP_USER_DATA: userData, OPENDOTA_BASE: `http://127.0.0.1:${port}/api` },
+  });
+  const win = await app.firstWindow();
+  const errors: string[] = [];
+  win.on('pageerror', (e) => errors.push(e.message));
+  await win.setViewportSize({ width: 1440, height: 900 });
+  await nav(win, 'Build Assistant').click();
+  await win.getByLabel('Герой').selectOption({ label: 'Phantom Assassin' });
+  await win.getByLabel('Позиция').selectOption('1');
+  for (const enemy of ['Lion', 'Riki', 'Phantom Lancer']) await win.getByLabel('Добавить соперника').selectOption({ label: enemy });
+
+  const build = win.getByRole('region', { name: 'Сборка' });
+  await expect(build.getByText('Battle Fury', { exact: true })).toBeVisible();
+  await expect(build.getByText('Black King Bar', { exact: true })).toBeVisible();
+  const counter = win.getByRole('region', { name: 'Против драфта' });
+  await expect(counter).toContainText('Lion');
+  await expect(counter).toContainText('Riki');
+  await expect(win.getByRole('region', { name: 'Прокачка' }).getByRole('listitem').first()).toContainText('ур. 1');
+  await expect(win.getByRole('region', { name: 'Порядок покупки' }).getByRole('listitem').first()).toBeVisible();
+  await shot(win, '11-builds');
+
+  // Cached: works after the API is gone.
+  await app.close();
+  server.close();
+  const again = await launch();
+  await nav(again.win, 'Build Assistant').click();
+  await again.win.getByLabel('Герой').selectOption({ label: 'Phantom Assassin' });
+  await expect(again.win.getByRole('region', { name: 'Сборка' }).getByText('Battle Fury', { exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+  await again.app.close();
+});

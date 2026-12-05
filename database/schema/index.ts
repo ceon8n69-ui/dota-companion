@@ -76,6 +76,7 @@ export const items = sqliteTable('items', {
 
 export const abilities = sqliteTable('abilities', {
   key: text('key').primaryKey(),
+  abilityId: integer('ability_id'),
   name: text('name').notNull(),
   description: text('description'),
   behavior: text('behavior', { mode: 'json' }).$type<string | string[]>(),
@@ -330,4 +331,17 @@ export const heroPositions = sqliteTable(
     source: text('source').notNull(),
   },
   (t) => [primaryKey({ columns: [t.heroId, t.position] })],
+);
+
+/** Cached per-hero build data from OpenDota (stage 6). */
+export const buildCache = sqliteTable(
+  'build_cache',
+  {
+    heroId: integer('hero_id').notNull(),
+    kind: text('kind').notNull(), // 'pro' | 'timings'
+    payload: text('payload', { mode: 'json' }).notNull(),
+    patch: text('patch').notNull(),
+    fetchedAt: integer('fetched_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.heroId, t.kind] })],
 );

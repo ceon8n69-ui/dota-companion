@@ -10,6 +10,7 @@ export const SOURCES = {
   heroes: `${DC}/heroes.json`,
   heroAbilities: `${DC}/hero_abilities.json`,
   abilities: `${DC}/abilities.json`,
+  abilityIds: `${DC}/ability_ids.json`,
   items: `${DC}/items.json`,
   patch: `${DC}/patch.json`,
   itemsGame: `${VPK}/scripts/items/items_game.txt`,

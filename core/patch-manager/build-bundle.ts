@@ -26,16 +26,17 @@ export async function buildBundle(fetchText: TextFetcher, onProgress: ProgressFn
 
   const TOTAL = 9;
   onProgress('Герои, предметы, способности', 0, TOTAL);
-  const [heroesTxt, heroAbTxt, abilitiesTxt, itemsTxt, patchTxt] = await Promise.all([
+  const [heroesTxt, heroAbTxt, abilitiesTxt, itemsTxt, patchTxt, abilityIdsTxt] = await Promise.all([
     get('dotaconstants:heroes', SOURCES.heroes),
     get('dotaconstants:hero_abilities', SOURCES.heroAbilities),
     get('dotaconstants:abilities', SOURCES.abilities),
     get('dotaconstants:items', SOURCES.items),
     get('dotaconstants:patch', SOURCES.patch),
+    get('dotaconstants:ability_ids', SOURCES.abilityIds),
   ]);
   const heroes = transformHeroes(JSON.parse(heroesTxt));
   const items = transformItems(JSON.parse(itemsTxt));
-  const { abilities, heroAbilities } = transformAbilities(JSON.parse(abilitiesTxt), JSON.parse(heroAbTxt), heroes);
+  const { abilities, heroAbilities } = transformAbilities(JSON.parse(abilitiesTxt), JSON.parse(heroAbTxt), heroes, JSON.parse(abilityIdsTxt));
   const patches = transformPatches(JSON.parse(patchTxt));
   onProgress('Слоты экипировки героев', 2, TOTAL);
 

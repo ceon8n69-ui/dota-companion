@@ -75,7 +75,10 @@ export function transformAbilities(
   abilitiesJson: Json,
   heroAbilitiesJson: Json,
   heroes: HeroRecord[],
+  abilityIdsJson: Json = {},
 ): { abilities: AbilityRecord[]; heroAbilities: HeroAbilityRecord[] } {
+  const idByKey = new Map<string, number>();
+  for (const [id, key] of Object.entries(abilityIdsJson)) if (typeof key === 'string') idByKey.set(key, Number(id));
   const heroByNpc = new Map(heroes.map((h) => [h.npcName, h.id]));
   const needed = new Set<string>();
   const heroAbilities: HeroAbilityRecord[] = [];
@@ -111,6 +114,7 @@ export function transformAbilities(
     if (!a) continue;
     abilities.push({
       key,
+      abilityId: idByKey.get(key) ?? null,
       name: String(a.dname ?? key),
       description: typeof a.desc === 'string' ? a.desc : null,
       behavior: a.behavior ?? null,
