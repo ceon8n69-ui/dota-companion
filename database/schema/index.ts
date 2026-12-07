@@ -345,3 +345,39 @@ export const buildCache = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.heroId, t.kind] })],
 );
+
+/* ───────────── Match history & analytics (stage 8) ───────────── */
+
+export const playerProfiles = sqliteTable('player_profiles', {
+  accountId: integer('account_id').primaryKey(),
+  name: text('name'),
+  avatar: text('avatar'),
+  rankTier: integer('rank_tier'),
+  lastSyncAt: integer('last_sync_at'),
+  fetchedAt: integer('fetched_at').notNull(),
+});
+
+/** One row per match of a tracked account. `data` holds the normalized PlayerMatch. */
+export const playerMatches = sqliteTable(
+  'player_matches',
+  {
+    accountId: integer('account_id').notNull(),
+    matchId: integer('match_id').notNull(),
+    heroId: integer('hero_id').notNull(),
+    startTime: integer('start_time').notNull(),
+    won: integer('won'),
+    lobbyType: integer('lobby_type'),
+    hasDetails: integer('has_details').notNull().default(0),
+    data: text('data', { mode: 'json' }).notNull(),
+    importedAt: integer('imported_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.matchId] }), index('player_matches_time_idx').on(t.accountId, t.startTime)],
+);
+
+/** Full match payload (normalized MatchDetail) fetched on demand or for recent matches. */
+export const matchDetails = sqliteTable('match_details', {
+  matchId: integer('match_id').primaryKey(),
+  parsed: integer('parsed').notNull().default(0),
+  data: text('data', { mode: 'json' }).notNull(),
+  fetchedAt: integer('fetched_at').notNull(),
+});

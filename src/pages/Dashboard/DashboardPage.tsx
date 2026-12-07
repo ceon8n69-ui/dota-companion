@@ -6,7 +6,7 @@ import { CosmeticTile } from '@/components/CosmeticTile';
 import { Button, ErrorNote, GameImage, PageHeader } from '@/components/ui';
 import { useAppInfo, useCollection, useCosmeticSearch, useDataUpdate, useHeroes, useRecent, useSets } from '@/lib/queries';
 import { assetUrl, formatDate, plural } from '@/lib/utils';
-import { PLANNED_MODULES } from '../Planned/modules';
+import { RecentMatches } from './RecentMatches';
 import { CosmeticDetailSheet } from '../SkinStudio/CosmeticDetailSheet';
 
 export default function DashboardPage() {
@@ -134,20 +134,7 @@ export default function DashboardPage() {
         </section>
       )}
 
-      <section className="panel p-5" aria-label="План разработки">
-        <h2 className="font-display text-xl font-semibold">Дальше в разработке</h2>
-        <ul className="mt-3 grid grid-cols-4 gap-3">
-          {PLANNED_MODULES.map((m) => (
-            <li key={m.path}>
-              <Link to={m.path} className="block rounded-md border border-line p-3 hover:border-line-strong">
-                <div className="text-xs text-faint">Этап {m.stage}</div>
-                <div className="font-display text-[17px] font-semibold">{m.title}</div>
-                <div className="mt-1 text-xs text-muted">{m.purpose}</div>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <RecentMatches />
 
       <CosmeticDetailSheet
         itemId={openId}

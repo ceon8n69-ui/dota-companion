@@ -9,6 +9,28 @@ import type { DraftAnalysis, RankBracket } from '../draft-engine/types';
 import type { SyncProgress, SyncResult } from '../draft-engine/sync';
 import type { BuildRecommendation } from '../build-engine/types';
 import type { LiveState } from '../game-bridge/types';
+import type { AnalyticsSummary, CoachReport, CompareRow, MatchDetail, PlayerMatch } from '../analytics-engine/types';
+import type { MatchSyncProgress, MatchSyncResult } from '../analytics-engine/sync';
+
+/* ───────── Match history & analytics (stage 8) ───────── */
+
+export interface MatchesStatus {
+  accountId: number | null;
+  /** Why the account is not usable yet (no SteamID, custom URL not resolved…). */
+  problem: string | null;
+  profile: { name: string | null; avatar: string | null; rankTier: number | null; lastSyncAt: number | null } | null;
+  total: number;
+  detailed: number;
+  syncing: boolean;
+}
+
+export interface MatchView {
+  match: PlayerMatch;
+  detail: MatchDetail | null;
+  detailFetchedAt: number | null;
+  /** ability id → name for the ability upgrade timeline of every player. */
+  abilities: Record<number, { key: string; name: string }>;
+}
 
 /* ───────── DTOs ───────── */
 
@@ -366,6 +388,26 @@ export const contract = {
     myPosition: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).nullable(),
   }),
   'live.benchmarks': id,
+  'matches.status': z.void(),
+  'matches.sync': z.string().trim().min(2).max(200).optional(),
+  'matches.list': z.object({
+    heroId: id.nullable().optional(),
+    won: z.boolean().nullable().optional(),
+    limit: z.number().int().min(1).max(500),
+    offset: z.number().int().min(0),
+  }),
+  'matches.get': id,
+  'matches.fetchDetail': id,
+  'matches.requestParse': id,
+  'matches.clear': z.void(),
+  'analytics.summary': z.object({
+    heroId: id.nullable().optional(),
+    laneRole: z.number().int().min(1).max(4).nullable().optional(),
+    days: z.number().int().min(1).max(3650).nullable().optional(),
+    rankedOnly: z.boolean().optional(),
+  }),
+  'analytics.compare': z.object({ a: id, b: id }),
+  'analytics.coach': z.void(),
   'overlay.toggle': z.void(),
   'overlay.isVisible': z.void(),
   'overlay.setInteractive': z.boolean(),
@@ -422,6 +464,16 @@ export interface ContractOutputs {
   'live.getDraftContext': DraftContext;
   'live.setDraftContext': DraftContext;
   'live.benchmarks': Benchmarks | null;
+  'matches.status': MatchesStatus;
+  'matches.sync': MatchSyncResult;
+  'matches.list': { total: number; rows: PlayerMatch[] };
+  'matches.get': MatchView | null;
+  'matches.fetchDetail': MatchView;
+  'matches.requestParse': { requested: boolean; message: string };
+  'matches.clear': void;
+  'analytics.summary': AnalyticsSummary | null;
+  'analytics.compare': { a: PlayerMatch; b: PlayerMatch; rows: CompareRow[] } | null;
+  'analytics.coach': CoachReport | null;
   'overlay.toggle': boolean;
   'overlay.isVisible': boolean;
   'overlay.setInteractive': boolean;
@@ -444,6 +496,8 @@ export interface MainEvents {
   'draft.context': DraftContext;
   'overlay.interactive': boolean;
   'overlay.visible': boolean;
+  'matches.progress': MatchSyncProgress;
+  'matches.synced': MatchSyncResult;
 }
 
 /** Shape of window.api exposed by preload. */

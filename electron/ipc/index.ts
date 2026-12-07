@@ -29,6 +29,7 @@ import { analyze, draftStatus, syncDraft } from '../draft-service';
 import { benchmarks, recommend } from '../build-service';
 import * as live from '../live-service';
 import * as overlay from '../overlay-service';
+import * as analytics from '../analytics-service';
 
 type Handler<C extends Channel> = (input: any) => ChannelOutput<C> | Promise<ChannelOutput<C>>;
 
@@ -48,6 +49,10 @@ const LOGGED = new Set<Channel>([
   'live.installConfig',
   'live.removeConfig',
   'overlay.toggle',
+  'matches.sync',
+  'matches.fetchDetail',
+  'matches.requestParse',
+  'matches.clear',
 ]);
 
 export { sendToAll };
@@ -186,6 +191,20 @@ export function registerIpc(db: AppDb): void {
   handle('live.getDraftContext', () => live.draftContext());
   handle('live.setDraftContext', (c) => live.setDraftContext(c));
   handle('live.benchmarks', (heroId: number) => benchmarks(db, heroId));
+  handle('matches.status', () => analytics.matchesStatus(db));
+  handle('matches.sync', async (input?: string) => {
+    const r = await analytics.syncMatches(db, input, (p) => sendToAll('matches.progress', p));
+    sendToAll('matches.synced', r);
+    return r;
+  });
+  handle('matches.list', (q) => analytics.listMatches(db, q));
+  handle('matches.get', (matchId: number) => analytics.getMatchView(db, matchId));
+  handle('matches.fetchDetail', (matchId: number) => analytics.fetchDetail(db, matchId));
+  handle('matches.requestParse', (matchId: number) => analytics.requestParse(matchId));
+  handle('matches.clear', () => analytics.clearMatches(db));
+  handle('analytics.summary', (f) => analytics.analyticsSummary(db, f));
+  handle('analytics.compare', ({ a, b }) => analytics.analyticsCompare(db, a, b));
+  handle('analytics.coach', () => analytics.coachReport(db));
   handle('overlay.toggle', () => {
     const visible = overlay.toggleOverlay(db);
     sendToAll('overlay.visible', visible);

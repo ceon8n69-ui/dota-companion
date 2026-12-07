@@ -214,3 +214,34 @@ export const useBuild = (input: ChannelInput<'builds.recommend'> | null) =>
     placeholderData: keepPreviousData,
     staleTime: 5 * 60_000,
   });
+
+/* ───────── Match history & analytics ───────── */
+
+const MATCH_KEYS = [['matches.status'], ['matches.list'], ['matches.get'], ['analytics.summary'], ['analytics.coach'], ['analytics.compare']];
+export function invalidateMatches(qc: ReturnType<typeof useQueryClient>) {
+  for (const k of MATCH_KEYS) void qc.invalidateQueries({ queryKey: k });
+  void qc.invalidateQueries({ queryKey: qk.settings });
+}
+
+export const useMatchesStatus = () => useQuery({ queryKey: ['matches.status'], queryFn: () => invoke('matches.status') });
+
+export function useMatchesSync() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (steamId?: string) => invoke('matches.sync', steamId),
+    onSettled: () => invalidateMatches(qc),
+  });
+}
+
+export const useMatchList = (input: ChannelInput<'matches.list'>) =>
+  useQuery({ queryKey: ['matches.list', input], queryFn: () => invoke('matches.list', input), placeholderData: keepPreviousData });
+
+export const useMatchView = (matchId: number) => useQuery({ queryKey: ['matches.get', matchId], queryFn: () => invoke('matches.get', matchId) });
+
+export const useAnalyticsSummary = (input: ChannelInput<'analytics.summary'>) =>
+  useQuery({ queryKey: ['analytics.summary', input], queryFn: () => invoke('analytics.summary', input), placeholderData: keepPreviousData });
+
+export const useCoachReport = () => useQuery({ queryKey: ['analytics.coach'], queryFn: () => invoke('analytics.coach') });
+
+export const useCompare = (a: number | null, b: number | null) =>
+  useQuery({ queryKey: ['analytics.compare', a, b], queryFn: () => invoke('analytics.compare', { a: a!, b: b! }), enabled: !!a && !!b && a !== b });

@@ -1,6 +1,6 @@
 {
   "name": "dota-companion",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Dota 2 companion: Skin Studio, draft analysis, builds, overlay",
   "main": "out/main/main.js",
   "scripts": {

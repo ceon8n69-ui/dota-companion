@@ -5,6 +5,7 @@ import { autoBackup } from './backup';
 import { registerAssetProtocol, registerAssetSchemePrivileges } from './asset-protocol';
 import { ensureSeedData, updateGameData } from './data-service';
 import { syncDraft } from './draft-service';
+import { maybeAutoSync } from './analytics-service';
 import { onGameRunningChange, startGsiServer, startProcessWatch, stopLive } from './live-service';
 import { overlayWindow, showOverlay, toggleOverlay, toggleOverlayLock } from './overlay-service';
 import { setHotkeyActions } from './settings-effects';
@@ -64,6 +65,10 @@ app.whenReady().then(async () => {
       showOverlay(db!);
       sendToAll('overlay.visible', true);
     }
+    // OpenDota receives a finished match a few minutes after the game ends.
+    if (!running && process.env.NODE_ENV !== 'test') {
+      setTimeout(() => maybeAutoSync(db!, 0, (r) => sendToAll('matches.synced', r)), 5 * 60_000);
+    }
   });
   mainWindow = createMainWindow();
   // Closing the main window closes the overlay too, so the app can quit.
@@ -80,6 +85,7 @@ app.whenReady().then(async () => {
     setTimeout(() => {
       syncDraft(db!, getSettings(db!).draftBracket, (p) => sendToAll('draft.progress', p)).catch(() => undefined);
     }, 30_000);
+    setTimeout(() => maybeAutoSync(db!, 6 * 3600, (r) => sendToAll('matches.synced', r)), 60_000);
   }
   if (process.env.NODE_ENV !== 'test') void autoBackup(db);
 

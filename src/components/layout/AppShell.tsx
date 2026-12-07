@@ -11,11 +11,12 @@ import {
   Users,
   type LucideIcon,
 } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import type { DataProgress } from '@core/contracts/api';
 import { onMainEvent } from '@/lib/api';
-import { useAppInfo } from '@/lib/queries';
+import { invalidateMatches, useAppInfo } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { useDraftSync } from '@/pages/DraftAnalyzer/useDraftSync';
 
@@ -23,7 +24,6 @@ interface NavItem {
   to: string;
   label: string;
   icon: LucideIcon;
-  stage?: number; // planned modules show their stage
 }
 
 const NAV: NavItem[] = [
@@ -33,8 +33,8 @@ const NAV: NavItem[] = [
   { to: '/draft', label: 'Draft Analyzer', icon: Swords },
   { to: '/builds', label: 'Build Assistant', icon: Layers },
   { to: '/overlay', label: 'Live Overlay', icon: MonitorSmartphone },
-  { to: '/analytics', label: 'Аналитика', icon: BarChart3, stage: 8 },
-  { to: '/matches', label: 'История матчей', icon: History, stage: 8 },
+  { to: '/analytics', label: 'Аналитика', icon: BarChart3 },
+  { to: '/matches', label: 'История матчей', icon: History },
   { to: '/settings', label: 'Настройки', icon: Settings },
 ];
 
@@ -43,6 +43,9 @@ export function AppShell() {
   const { data: info } = useAppInfo();
   const [progress, setProgress] = useState<DataProgress | null>(null);
   useDraftSync();
+  const qc = useQueryClient();
+  // Background match imports (startup, after a game) refresh history and analytics screens.
+  useEffect(() => onMainEvent('matches.synced', () => invalidateMatches(qc)), [qc]);
 
   useEffect(() => onMainEvent('navigate', (route) => navigate(route)), [navigate]);
   useEffect(
@@ -64,7 +67,7 @@ export function AppShell() {
           </div>
         </div>
         <nav aria-label="Разделы" className="flex-1 space-y-0.5 px-3 py-2">
-          {NAV.map(({ to, label, icon: Icon, stage }) => (
+          {NAV.map(({ to, label, icon: Icon }) => (
             <NavLink
               key={to}
               to={to}
@@ -78,11 +81,6 @@ export function AppShell() {
             >
               <Icon className="h-[18px] w-[18px]" aria-hidden />
               <span className="flex-1">{label}</span>
-              {stage && (
-                <span className="text-[11px] text-faint" title={`Модуль появится на этапе ${stage}`}>
-                  этап {stage}
-                </span>
-              )}
             </NavLink>
           ))}
         </nav>

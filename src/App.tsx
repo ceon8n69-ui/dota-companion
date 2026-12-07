@@ -2,14 +2,15 @@ import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { createHashRouter, RouterProvider } from 'react-router-dom';
 import { AppShell } from './components/layout/AppShell';
 import { Button, Spinner } from './components/ui';
-import { PLANNED_MODULES } from './pages/Planned/modules';
 
 const Dashboard = lazy(() => import('./pages/Dashboard/DashboardPage'));
 const SkinStudio = lazy(() => import('./pages/SkinStudio/SkinStudioPage'));
 const Heroes = lazy(() => import('./pages/Heroes/HeroesPage'));
 const HeroDetail = lazy(() => import('./pages/Heroes/HeroDetailPage'));
 const Settings = lazy(() => import('./pages/Settings/SettingsPage'));
-const Planned = lazy(() => import('./pages/Planned/PlannedPage'));
+const Matches = lazy(() => import('./pages/Matches/MatchesPage'));
+const MatchDetail = lazy(() => import('./pages/Matches/MatchDetailPage'));
+const Analytics = lazy(() => import('./pages/Analytics/AnalyticsPage'));
 const ViewerWindow = lazy(() => import('./pages/Viewer/ViewerWindowPage'));
 const DraftAnalyzer = lazy(() => import('./pages/DraftAnalyzer/DraftAnalyzerPage'));
 const BuildAssistant = lazy(() => import('./pages/BuildAssistant/BuildAssistantPage'));
@@ -60,7 +61,9 @@ const router = createHashRouter([
       { path: 'draft', element: page(<DraftAnalyzer />) },
       { path: 'builds', element: page(<BuildAssistant />) },
       { path: 'overlay', element: page(<LiveOverlay />) },
-      ...PLANNED_MODULES.map((m) => ({ path: m.path.slice(1), element: page(<Planned module={m} />) })),
+      { path: 'matches', element: page(<Matches />) },
+      { path: 'matches/:id', element: page(<MatchDetail />) },
+      { path: 'analytics', element: page(<Analytics />) },
     ],
   },
 ]);

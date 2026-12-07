@@ -51,7 +51,7 @@ test('every section opens without errors and works offline from the seed', async
     ['Draft Analyzer', 'Draft Analyzer'],
     ['Build Assistant', 'Build Assistant'],
     ['Live Overlay', 'Live Overlay'],
-    ['Аналитика', 'Аналитика и AI Coach'],
+    ['Аналитика', 'Аналитика'],
     ['История матчей', 'История матчей'],
     ['Настройки', 'Настройки'],
   ]) {
@@ -381,4 +381,188 @@ test('live overlay: install GSI config, receive game state, show overlay, fill d
   await expect.poll(() => app.windows().length).toBe(1);
   expect(errors).toEqual([]);
   await app.close();
+});
+
+test('match history: import by SteamID, details, compare, analytics and AI Coach', async () => {
+  // Local stand-in for OpenDota player endpoints, in the response shapes of the OpenDota API.
+  const http = await import('node:http');
+  const ACC = 22202;
+  const T0 = Math.floor(Date.now() / 1000) - 40 * 86400;
+  const heroesOf = (me: number) => ({
+    '0': { account_id: ACC, hero_id: me },
+    '1': { account_id: null, hero_id: 5 },
+    '2': { account_id: null, hero_id: 2 },
+    '3': { account_id: null, hero_id: 3 },
+    '4': { account_id: null, hero_id: 4 },
+    '128': { account_id: null, hero_id: 44 },
+    '129': { account_id: null, hero_id: 6 },
+    '130': { account_id: null, hero_id: 7 },
+    '131': { account_id: null, hero_id: 8 },
+    '132': { account_id: null, hero_id: 9 },
+  });
+  const rows = Array.from({ length: 30 }, (_, i) => {
+    const am = i % 2 === 0;
+    const win = am ? i % 10 !== 0 : i % 6 === 1;
+    return {
+      match_id: 8_000_000_000 + i,
+      player_slot: 0,
+      radiant_win: win,
+      hero_id: am ? 1 : 26,
+      start_time: T0 + i * 86400,
+      duration: 2100 + i * 30,
+      game_mode: 22,
+      lobby_type: 7,
+      kills: am ? 9 : 3,
+      deaths: win ? 3 : 10,
+      assists: am ? 6 : 14,
+      gold_per_min: am ? 640 : 310,
+      xp_per_min: am ? 700 : 420,
+      last_hits: am ? 330 : 40,
+      denies: 8,
+      hero_damage: am ? 24000 : 11000,
+      tower_damage: am ? 6000 : 300,
+      hero_healing: 0,
+      level: am ? 25 : 18,
+      lane_role: am ? 1 : 3,
+      is_roaming: false,
+      party_size: 1,
+      average_rank: 72,
+      leaver_status: 0,
+      item_0: am ? 145 : 1,
+      item_1: am ? 63 : 36,
+      item_2: am ? 147 : 0,
+      item_3: am ? 139 : 0,
+      item_4: 0,
+      item_5: 0,
+      item_neutral: 0,
+      purchase: am ? { bfury: 1, manta: 1 } : null,
+      purchase_time: am ? { bfury: win ? 840 : 1140, manta: 1300 } : null,
+      heroes: heroesOf(am ? 1 : 26),
+    };
+  });
+  const detail = (id: number) => {
+    const r = rows.find((x) => x.match_id === id)!;
+    const players = Object.entries(r.heroes).map(([slot, h]) => ({
+      player_slot: Number(slot),
+      account_id: h.account_id,
+      personaname: h.account_id ? 'Tester' : undefined,
+      hero_id: h.hero_id,
+      kills: 4,
+      deaths: 5,
+      assists: 7,
+      gold_per_min: 450,
+      xp_per_min: 500,
+      last_hits: 120,
+      denies: 5,
+      net_worth: 15000,
+      hero_damage: 15000,
+      item_0: 116,
+      position_est: Number(slot) % 128 + 1,
+      lane_role: 1,
+      ...(Number(slot) === 0
+        ? {
+            gold_per_min: r.gold_per_min,
+            kills: r.kills,
+            deaths: r.deaths,
+            assists: r.assists,
+            item_0: r.item_0,
+            item_1: r.item_1,
+            purchase_log: [
+              { time: -80, key: 'tango' },
+              { time: 300, key: 'power_treads' },
+              { time: 840, key: 'bfury' },
+              { time: 1300, key: 'manta' },
+            ],
+            ability_upgrades_arr: [5003, 5004, 5003, 7314, 5003, 5006],
+            benchmarks: { gold_per_min: { raw: r.gold_per_min, pct: 0.81 }, last_hits_per_min: { raw: 9, pct: 0.22 }, deaths_per_min: { raw: 0.1, pct: 0.6 } },
+          }
+        : {}),
+    }));
+    return { match_id: id, version: 22, radiant_win: r.radiant_win, duration: r.duration, start_time: r.start_time, radiant_score: 30, dire_score: 21, radiant_gold_adv: [0, 400, 900, -200, 1500, 4200], players };
+  };
+  const seen: string[] = [];
+  const server = http.createServer((req, res) => {
+    const url = req.url ?? '';
+    seen.push(`${req.method} ${url.split('?')[0]}`);
+    let body: unknown = null;
+    if (req.method === 'POST' && url.startsWith('/api/request/')) body = { job: { jobId: 1 } };
+    else if (url === `/api/players/${ACC}`) body = { profile: { account_id: ACC, personaname: 'Tester', avatarfull: null }, rank_tier: 72 };
+    else if (url.startsWith(`/api/players/${ACC}/matches`)) body = rows;
+    else if (url.startsWith('/api/matches/')) body = detail(Number(url.split('/').pop()));
+    res.writeHead(body ? 200 : 404, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(body ?? { error: 'not found' }));
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  const port = (server.address() as { port: number }).port;
+
+  const app = await electron.launch({
+    args: [ROOT, '--no-sandbox'],
+    env: { ...process.env, NODE_ENV: 'test', APP_USER_DATA: userData, OPENDOTA_BASE: `http://127.0.0.1:${port}/api`, OPENDOTA_DELAY_MS: '0', MATCH_DETAIL_LIMIT: '5' },
+  });
+  const win = await app.firstWindow();
+  const errors: string[] = [];
+  win.on('pageerror', (e) => errors.push(e.message));
+  await win.setViewportSize({ width: 1440, height: 900 });
+
+  await nav(win, 'История матчей').click();
+  await win.getByLabel('SteamID').fill('76561197960287930');
+  await win.getByRole('button', { name: 'Импортировать матчи' }).click();
+  await expect(win.getByRole('status').filter({ hasText: 'Получено' })).toHaveText('Получено 30 матчей, новых: 30, загружено деталей: 5.');
+  await expect(win.getByRole('region', { name: 'Аккаунт' })).toContainText('Tester');
+  await expect(win.getByRole('region', { name: 'Аккаунт' })).toContainText('Divine 2');
+  await expect(win.getByTestId('match-row')).toHaveCount(30);
+  expect(seen).toContain(`GET /api/players/${ACC}/matches`);
+  await shot(win, '14-match-history');
+
+  // Compare two matches
+  await win.getByRole('checkbox', { name: `Сравнить матч ${8_000_000_029}` }).check();
+  await win.getByRole('checkbox', { name: `Сравнить матч ${8_000_000_028}` }).check();
+  await win.getByRole('button', { name: 'Сравнить' }).click();
+  const cmp = win.getByRole('region', { name: 'Сравнение' });
+  await expect(cmp).toContainText('GPM');
+  await expect(cmp.getByRole('row', { name: /^GPM/ })).toHaveText('GPM310640+330');
+  await shot(win, '15-compare');
+
+  // Match details: newest AM match has full details loaded during import
+  await nav(win, 'История матчей').click();
+  await win.getByTestId('match-row').nth(1).click();
+  await expect(win.getByRole('heading', { name: `Anti-Mage — матч ${8_000_000_028}`, level: 1 })).toBeVisible();
+  await expect(win.getByRole('region', { name: 'Игроки' })).toContainText('Вы');
+  await expect(win.getByRole('region', { name: 'Порядок покупок' }).getByRole('listitem')).toHaveCount(3); // tango is filtered out
+  await expect(win.getByRole('region', { name: 'Прокачка' }).getByRole('listitem')).toHaveCount(6);
+  await expect(win.getByRole('meter', { name: 'Золото в минуту' })).toHaveAttribute('aria-valuenow', '81');
+  await expect(win.getByRole('region', { name: 'Итог' })).toContainText('Керри (1)');
+  await shot(win, '16-match-detail');
+
+  // An older match without details can load them on demand
+  await nav(win, 'История матчей').click();
+  await win.getByTestId('match-row').nth(20).click();
+  await expect(win.getByText('Детали матча не загружены')).toBeVisible();
+  await win.getByRole('button', { name: 'Загрузить детали' }).click();
+  await expect(win.getByRole('region', { name: 'Игроки' })).toBeVisible();
+
+  // Analytics
+  await nav(win, 'Аналитика').click();
+  await expect(win.getByRole('heading', { name: 'Аналитика', level: 1 })).toBeVisible();
+  await expect(win.getByText('30 матчей', { exact: false }).first()).toBeVisible();
+  await expect(win.locator('svg[aria-label^="Винрейт"]')).not.toHaveAttribute('viewBox', '0 0 640 180');
+  await shot(win, '17-analytics');
+  await openTab(win, /^Герои/);
+  await expect(win.getByRole('region', { name: 'Статистика по героям' })).toContainText('Anti-Mage');
+  await openTab(win, /^Сборки/);
+  await expect(win.getByRole('region', { name: 'Эффективность предметов' })).toContainText('Battle Fury');
+  await expect(win.getByRole('region', { name: 'Ваши сборки' })).toContainText('Anti-Mage');
+  await openTab(win, /^AI Coach/);
+  await expect(win.getByTestId('coach-finding').first()).toBeVisible();
+  await expect(win.getByRole('heading', { name: 'Лучшие герои' })).toBeVisible();
+  await expect(win.getByRole('region', { name: 'Рекомендации' }).getByRole('listitem').first()).toBeVisible();
+  await shot(win, '18-coach');
+
+  // Dashboard shows the last matches
+  await nav(win, 'Главная').click();
+  await expect(win.getByRole('region', { name: 'Последние матчи' }).getByRole('link', { name: /Anti-Mage|Lion/ })).toHaveCount(5);
+
+  expect(errors).toEqual([]);
+  await app.close();
+  server.close();
 });

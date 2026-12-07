@@ -2,7 +2,7 @@
 
 Windows desktop companion for Dota 2: Skin Studio (cosmetics catalog, custom sets, collection), hero and item reference, and, in later stages, draft analysis, builds, overlay and analytics.
 
-Status: **stages 1–7 done** (Desktop Foundation, Dota Data, Skin Studio, 3D Viewer, Draft Analyzer, Build Assistant, Live Overlay). Analytics (stage 8) is next.
+Status: **stages 1–8 done** (Desktop Foundation, Dota Data, Skin Studio, 3D Viewer, Draft Analyzer, Build Assistant, Live Overlay, Match History & Analytics). Installer and backups from stage 9 are in place; the optimization and security review is next.
 
 ## Quick start (Windows)
 
@@ -93,7 +93,27 @@ Model (`core/draft-engine/engine.ts`): additive logistic model — hero win-rate
 - Items mode compares the current inventory with the Build Assistant priority list; Statistics compares GPM/XPM/last hits with OpenDota hero benchmarks; Draft mode shows the Draft Analyzer verdict for the board.
 - The player's hero and side from GSI fill the Draft Analyzer automatically. Enemy picks are not sent to players by GSI, so they stay manual.
 
+## Match history, analytics and AI Coach (stage 8)
+
+- Import by SteamID64, a `steamcommunity.com/profiles/…` or `/id/…` link, or a Dota account id. Data comes from OpenDota
+  (`/players/{id}`, `/players/{id}/matches` with an explicit column projection, `/matches/{id}`); the player must have
+  **Expose Public Match Data** enabled in Dota 2. Turbo and other non-standard modes are excluded by OpenDota's default filter.
+- The first import loads the whole history in one request; later imports ask only for the days since the newest stored match.
+  Full details of the 40 newest matches are loaded automatically (1.1 s between requests); older ones on demand.
+  Imports also run at startup when the last one is older than 6 h, and 5 minutes after Dota 2 closes.
+- Storage: `player_profiles`, `player_matches` (normalized row as JSON + indexed columns), `match_details`. Re-imports never
+  drop detail-derived fields (estimated position). Everything is included in the regular database backups.
+- Analytics: win rate, KDA, GPM/XPM, last hits per minute; by hero, lane, estimated position, game length, solo/party;
+  20-game trend; best/worst enemies and allies (win rate shrunk towards the player's average, k = 10); item effectiveness
+  (final inventory, compared with the same heroes' games without the item, purchase minute from parsed matches);
+  recurring builds; side-by-side comparison of two matches.
+- AI Coach is rule-based and only speaks when a check has enough matches: form trend, hero pool, deaths in losses,
+  OpenDota benchmark percentiles, game length, lanes, solo vs party, key item timing in wins vs losses, abandons, hardest
+  opponents. Every finding shows its numbers and example matches; checks without data are listed under "what's missing".
+
 ## Known limits
+
+- Match history needs public match data in Dota 2 and an OpenDota-reachable account; purchase logs, lanes and positions exist only for matches OpenDota has parsed (a parse can be requested per match).
 
 - Cosmetic icon URLs on the Steam CDN are derived from `image_inventory`; if an icon is missing upstream the tile shows its name instead.
 - Ownership matching uses English market names. Non-cosmetic inventory entries (treasures, tickets) are reported as unmatched.
