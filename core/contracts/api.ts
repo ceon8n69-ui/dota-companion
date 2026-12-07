@@ -11,6 +11,7 @@ import type { BuildRecommendation } from '../build-engine/types';
 import type { LiveState } from '../game-bridge/types';
 import type { AnalyticsSummary, CoachReport, CompareRow, MatchDetail, PlayerMatch } from '../analytics-engine/types';
 import type { MatchSyncProgress, MatchSyncResult } from '../analytics-engine/sync';
+import type { CoachTip } from '../live-coach/engine';
 
 /* ───────── Icons from the installed game ───────── */
 
@@ -290,7 +291,14 @@ export interface LiveStatus {
   gameRunning: boolean;
   dotaPath: string | null;
   configInstalled: boolean;
+  /** Every detected Dota install and whether our config there matches the current port and key. */
+  installs: Array<{ path: string; config: 'ok' | 'outdated' | 'missing' }>;
   launchOption: string;
+  packetsAccepted: number;
+  /** Packets that came with another key: an old config file from a previous install. */
+  packetsRejected: number;
+  /** Whether the running dota2.exe was started with -gamestateintegration (Windows); null when unknown. */
+  launchOptionActive: boolean | null;
 }
 
 export interface Benchmarks {
@@ -397,6 +405,8 @@ export const contract = {
     myPosition: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).nullable(),
   }),
   'live.benchmarks': id,
+  'coach.toggle': z.void(),
+  'coach.test': z.void(),
   'assets.status': z.void(),
   'assets.chooseDotaFolder': z.void(),
   'assets.recheck': z.void(),
@@ -476,6 +486,8 @@ export interface ContractOutputs {
   'live.getDraftContext': DraftContext;
   'live.setDraftContext': DraftContext;
   'live.benchmarks': Benchmarks | null;
+  'coach.toggle': boolean;
+  'coach.test': CoachTip;
   'assets.status': GameIconsStatus;
   'assets.chooseDotaFolder': GameIconsStatus;
   'assets.recheck': GameIconsStatus;
@@ -512,6 +524,9 @@ export interface MainEvents {
   'overlay.interactive': boolean;
   'overlay.visible': boolean;
   'matches.progress': MatchSyncProgress;
+  'coach.tip': CoachTip;
+  /** Settings changed in one window; the others update their copy. */
+  'settings.changed': AppSettings;
   'matches.synced': MatchSyncResult;
 }
 

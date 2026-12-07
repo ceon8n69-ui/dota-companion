@@ -48,6 +48,15 @@ export interface GsiPayload {
     mana_percent?: number;
     aghanims_scepter?: boolean;
     aghanims_shard?: boolean;
+    attributes_level?: number;
+    talent_1?: boolean;
+    talent_2?: boolean;
+    talent_3?: boolean;
+    talent_4?: boolean;
+    talent_5?: boolean;
+    talent_6?: boolean;
+    talent_7?: boolean;
+    talent_8?: boolean;
   };
   abilities?: Record<string, { name?: string; level?: number; cooldown?: number; ultimate?: boolean; can_cast?: boolean; passive?: boolean }>;
   items?: Record<string, { name?: string; charges?: number; cooldown?: number }>;
@@ -88,6 +97,8 @@ export interface LiveState {
   } | null;
   items: { inventory: string[]; backpack: string[]; stash: string[]; neutral: string | null; teleport: string | null };
   abilities: Array<{ key: string; level: number; cooldown: number; ultimate: boolean }>;
+  /** Ability points spent (abilities + talents + attribute bonus); null when the game did not send talents/attributes. */
+  spentSkillPoints: number | null;
 }
 
 export interface GameBridge {

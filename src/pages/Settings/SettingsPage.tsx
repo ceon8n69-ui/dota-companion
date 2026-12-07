@@ -2,10 +2,9 @@ import { useState } from 'react';
 import { Button, ErrorNote, PageHeader, Select, Spinner, Switch } from '@/components/ui';
 import { invoke } from '@/lib/api';
 import { useAppInfo, useDataUpdate, useModelClear, useModelImport, useModelStatus, useSettings, useUpdateSettings } from '@/lib/queries';
-import { formatDate, plural } from '@/lib/utils';
+import { formatDate, hotkeyLabel, plural } from '@/lib/utils';
 import { GameIconsSection } from './GameIconsSection';
 
-const hotkeyLabel = (acc: string) => acc.replace('CommandOrControl', 'Ctrl').replace(/\+/g, ' + ');
 
 export default function SettingsPage() {
   const { data: s, isPending } = useSettings();
@@ -95,6 +94,8 @@ export default function SettingsPage() {
           <dd className="text-right font-medium">{hotkeyLabel(s.hotkeys.toggleOverlay)}</dd>
           <dt className="text-muted">Режим перемещения оверлея</dt>
           <dd className="text-right font-medium">{hotkeyLabel(s.hotkeys.overlayInteract)}</dd>
+          <dt className="text-muted">Включить / выключить тренера в игре</dt>
+          <dd className="text-right font-medium">{hotkeyLabel(s.hotkeys.coachMute)}</dd>
         </dl>
       </section>
 

@@ -46,3 +46,6 @@ export function plural(n: number, one: string, few: string, many: string): strin
   const w = m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? few : many;
   return `${n.toLocaleString('ru-RU')} ${w}`;
 }
+
+/** Electron accelerator → label shown to the user (CommandOrControl+Shift+O → Ctrl + Shift + O). */
+export const hotkeyLabel = (acc: string) => acc.replace('CommandOrControl', 'Ctrl').replace(/\+/g, ' + ');

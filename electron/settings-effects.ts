@@ -3,7 +3,7 @@ import type { AppSettings } from '../core/contracts/settings';
 import { logger } from './logger';
 
 let registered: string[] = [];
-let actions: { toggleOverlay?: () => void; toggleOverlayLock?: () => void } = {};
+let actions: { toggleOverlay?: () => void; toggleOverlayLock?: () => void; toggleCoach?: () => void } = {};
 
 export function setHotkeyActions(a: typeof actions): void {
   actions = a;
@@ -34,6 +34,7 @@ export function applySettingsSideEffects(s: AppSettings): void {
   bind(s.hotkeys.draftAnalyzer, () => focusAndNavigate('/draft'));
   bind(s.hotkeys.toggleOverlay, () => actions.toggleOverlay?.());
   bind(s.hotkeys.overlayInteract, () => actions.toggleOverlayLock?.());
+  bind(s.hotkeys.coachMute, () => actions.toggleCoach?.());
 
   if (app.isPackaged && process.platform === 'win32') {
     app.setLoginItemSettings({ openAtLogin: s.launchOnStartup });

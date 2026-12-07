@@ -7,6 +7,8 @@ import { invoke, onMainEvent } from '@/lib/api';
 import { formatClock, useLiveState } from '@/lib/live';
 import { useHeroes, useSettings, useUpdateSettings } from '@/lib/queries';
 import { cn, formatDate } from '@/lib/utils';
+import { CoachSettings } from './CoachSettings';
+import { ConnectionDiagnosis } from './ConnectionDiagnosis';
 
 const MODE_LABEL: Record<AppSettings['overlay']['mode'], string> = {
   compact: 'Кратко: герой, KDA, GPM/XPM',
@@ -104,56 +106,32 @@ export default function LiveOverlayPage() {
               {step(
                 st.configInstalled,
                 'Файл интеграции',
-                st.configInstalled ? (
-                  <>
-                    Установлен в cfg/gamestate_integration.{' '}
-                    <button type="button" className="text-sky hover:underline" onClick={() => run(() => invoke('live.removeConfig'))}>
-                      Удалить
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    Valve предусмотрела для этого отдельную папку конфигураций; файлы игры не меняются.{' '}
-                    <Button size="sm" className="mt-1.5" loading={busy} disabled={!st.dotaPath} onClick={() => run(() => invoke('live.installConfig', st.dotaPath))}>
-                      Установить файл
-                    </Button>
-                  </>
-                ),
-              )}
-              {step(
-                st.connected,
-                'Параметр запуска',
                 <>
-                  Steam → Dota 2 → Свойства → Параметры запуска: добавьте{' '}
-                  <code className="whitespace-nowrap rounded bg-panel-2 px-1.5 py-0.5 text-text">{st.launchOption}</code>{' '}
-                  <button
-                    type="button"
-                    aria-label="Скопировать параметр"
-                    className="align-middle text-muted hover:text-text"
-                    onClick={() => {
-                      void navigator.clipboard.writeText(st.launchOption);
-                      setCopied(true);
-                    }}
-                  >
-                    {copied ? <Check className="inline h-3.5 w-3.5" /> : <Copy className="inline h-3.5 w-3.5" />}
-                  </button>
-                  . Без него игра не отправляет данные.
+                  {st.installs.length === 0
+                    ? 'Сначала укажите папку игры.'
+                    : st.installs.map((i) => (
+                        <span key={i.path} className="block break-all">
+                          {i.config === 'ok' ? 'Установлен' : i.config === 'outdated' ? 'Устарел' : 'Нет файла'}: {i.path}
+                        </span>
+                      ))}
+                  <span className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <Button size="sm" loading={busy} disabled={!st.installs.length} onClick={() => run(() => invoke('live.installConfig', null))}>
+                      {st.configInstalled ? 'Переустановить файл' : 'Установить файл'}
+                    </Button>
+                    {st.configInstalled && (
+                      <button type="button" className="text-sm text-sky hover:underline" onClick={() => run(() => invoke('live.removeConfig'))}>
+                        Удалить
+                      </button>
+                    )}
+                  </span>
+                  <span className="mt-1 block text-xs text-faint">Valve предусмотрела для этого отдельную папку cfg/gamestate_integration; файлы игры не меняются.</span>
                 </>,
               )}
               {step('info', 'Режим экрана', 'Поверх игры окна видны только в режиме «Окно без рамки». В полноэкранном режиме оверлей будет скрыт игрой.')}
             </ol>
           )}
           {st?.serverError && <ErrorNote error={st.serverError} />}
-          <p className="mt-4 text-sm" role="status">
-            {st?.connected ? (
-              <span className="text-success">Данные от Dota 2 поступают</span>
-            ) : st?.gameRunning ? (
-              <span className="text-warning">Dota 2 запущена, но данных нет — проверьте параметр запуска</span>
-            ) : (
-              <span className="text-muted">Dota 2 не запущена</span>
-            )}
-            {st?.lastPacketAt ? <span className="text-faint"> (последний пакет {new Date(st.lastPacketAt).toLocaleTimeString('ru-RU')})</span> : null}
-          </p>
+          <ConnectionDiagnosis st={st} />
         </section>
 
         <section className="panel p-5" aria-label="Настройки оверлея">
@@ -188,9 +166,22 @@ export default function LiveOverlayPage() {
                 <span className="w-10 text-right text-sm text-muted">{Math.round(ov.opacity * 100)}%</span>
               </div>
               <Switch id="ov-auto" label="Показывать автоматически, когда запущена Dota 2" checked={ov.autoShow} onCheckedChange={(v) => save.mutate({ overlay: { ...ov, autoShow: v } })} />
+              <div className="flex items-center justify-between gap-3 py-2">
+                <label htmlFor="ov-ingame" className="text-sm">
+                  Во время матча
+                </label>
+                <Select id="ov-ingame" value={ov.inGame} onChange={(e) => save.mutate({ overlay: { ...ov, inGame: e.target.value as typeof ov.inGame } })}>
+                  <option value="tips">Только подсказки тренера</option>
+                  <option value="panel">Вся панель</option>
+                </Select>
+              </div>
+              <p className="-mt-1 pb-1 text-xs text-faint">
+                «Только подсказки»: в матче панель невидима и не мешает, появляется лишь карточка подсказки, клики всегда проходят в игру. Вся панель видна в меню, на выборе героев и в режиме
+                перемещения.
+              </p>
               <Switch
                 id="ov-hover"
-                label="Панель принимает клики только при наведении"
+                label="Панель принимает клики при наведении (кроме матча)"
                 checked={ov.hoverToInteract}
                 onCheckedChange={(v) => save.mutate({ overlay: { ...ov, hoverToInteract: v } })}
               />
@@ -211,6 +202,8 @@ export default function LiveOverlayPage() {
           )}
         </section>
       </div>
+
+      <CoachSettings />
 
       <section className="panel p-5" aria-label="Текущая игра">
         <h2 className="mb-2 font-display text-xl font-semibold">Текущая игра</h2>

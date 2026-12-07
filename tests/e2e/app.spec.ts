@@ -346,8 +346,9 @@ test('live overlay: install GSI config, receive game state, show overlay, fill d
   // Packets with a wrong token are ignored; the right one is accepted — exactly what Dota sends.
   const packet = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/gsi-playing.json'), 'utf8'));
   const post = (body: unknown) => fetch(`http://127.0.0.1:${port}/`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  await expect(win.getByRole('region', { name: 'Подключение' })).toContainText(`Установлен: ${dota}`);
   await post({ ...packet, auth: { token: 'wrong' } });
-  await win.waitForTimeout(500);
+  await expect(win.getByRole('region', { name: 'Подключение' }).getByRole('status')).toContainText('со старым ключом', { timeout: 8000 });
   await expect(win.getByText('Данные от Dota 2 поступают')).toHaveCount(0);
   await post({ ...packet, auth: { token } });
   await expect(win.getByText('Данные от Dota 2 поступают')).toBeVisible();
@@ -361,7 +362,10 @@ test('live overlay: install GSI config, receive game state, show overlay, fill d
   await expect.poll(() => app.windows().length).toBe(2);
   const overlay = app.windows().find((w) => w.url().includes('overlay-window'))!;
   await expect(win.getByRole('button', { name: 'Скрыть оверлей' })).toBeVisible();
-  await expect(overlay.getByTestId('overlay')).toBeVisible();
+  // In a match the overlay shows only coach tips by default and never takes clicks.
+  await expect(overlay.getByTestId('overlay')).toHaveAttribute('data-view', 'tips');
+  await expect(overlay.getByRole('region', { name: 'Кратко' })).toHaveCount(0);
+  await win.getByLabel('Во время матча').selectOption('panel');
   await expect(overlay.getByRole('region', { name: 'Кратко' })).toContainText('Phantom Assassin');
   await expect(overlay.getByRole('region', { name: 'Кратко' })).toContainText('4/1/3');
   const alwaysOnTop = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('overlay-window'))?.isAlwaysOnTop());
@@ -642,6 +646,67 @@ test('icons: cosmetics and heroes come from the installed Dota 2 package', async
   await expect(tileImg).toBeVisible();
   await expect.poll(() => tileImg.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(256);
   await shot(win, '20-icons-catalog');
+
+  expect(errors).toEqual([]);
+  await app.close();
+});
+
+test('in-game coach: rune timer and example tip in the overlay, voice off, mute switch', async () => {
+  const dota = fs.mkdtempSync(path.join(os.tmpdir(), 'dota 2 beta-'));
+  fs.mkdirSync(path.join(dota, 'game', 'dota', 'cfg'), { recursive: true });
+  const port = 4500 + Math.floor(Math.random() * 400);
+  const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'dc-coach-'));
+  const app = await electron.launch({
+    args: [ROOT, '--no-sandbox'],
+    env: { ...process.env, NODE_ENV: 'test', APP_USER_DATA: ud, DOTA_PATH: dota, GSI_PORT: String(port), OPENDOTA_BASE: 'http://127.0.0.1:9/api' },
+  });
+  const win = await app.firstWindow();
+  const errors: string[] = [];
+  win.on('pageerror', (e) => errors.push(e.message));
+  await win.setViewportSize({ width: 1440, height: 900 });
+  await nav(win, 'Live Overlay').click();
+  await win.getByRole('button', { name: 'Установить файл' }).click();
+  const cfgFile = path.join(dota, 'game', 'dota', 'cfg', 'gamestate_integration', 'gamestate_integration_dotacompanion.cfg');
+  await expect.poll(() => fs.existsSync(cfgFile)).toBe(true);
+  const token = /"token"\s+"([a-f0-9]+)"/.exec(fs.readFileSync(cfgFile, 'utf8'))![1];
+  const packet = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/gsi-playing.json'), 'utf8'));
+  const post = (clock: number) =>
+    fetch(`http://127.0.0.1:${port}/`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...packet, map: { ...packet.map, clock_time: clock, paused: false, game_state: 'DOTA_GAMERULES_STATE_GAME_IN_PROGRESS' }, auth: { token } }),
+    });
+
+  const section = win.getByRole('region', { name: 'Тренер в игре' });
+  await expect(section.getByRole('switch', { name: 'Подсказки в игре' })).toHaveAttribute('aria-checked', 'true');
+  await expect(section.getByRole('switch', { name: 'Озвучивать голосом' })).toHaveAttribute('aria-checked', 'false');
+  await expect(section.getByRole('switch', { name: 'Время стака лесных лагерей' })).toHaveAttribute('aria-checked', 'false');
+
+  // Game starts: the overlay opens; 18 s before the bounty runes the coach announces them.
+  await post(200);
+  await expect.poll(() => app.windows().length).toBe(2);
+  const overlay = app.windows().find((w) => w.url().includes('overlay-window'))!;
+  for (let clock = 214; clock <= 224; clock++) {
+    await post(clock);
+    await win.waitForTimeout(250);
+  }
+  await expect(overlay.getByTestId('coach-tip')).toHaveText(/^Руны богатства через (1[6-9]|20) с$/);
+  await expect(overlay.getByTestId('overlay')).toHaveAttribute('data-view', 'tips');
+  await overlay.screenshot({ path: path.join(SHOTS, '21-coach-tip.png') });
+
+  // The example button shows a tip in the overlay.
+  await win.waitForTimeout(500);
+  await section.getByRole('button', { name: 'Показать пример подсказки' }).click();
+  await expect(overlay.getByTestId('coach-tip')).toContainText('Пример подсказки');
+  await shot(win, '22-coach-settings');
+
+  // Turned off: no tips for the power rune, and the overlay says the coach is off.
+  await section.getByRole('switch', { name: 'Подсказки в игре' }).click();
+  await expect(section.getByRole('switch', { name: 'Подсказки в игре' })).toHaveAttribute('aria-checked', 'false');
+  await overlay.waitForTimeout(9500); // the example card disappears
+  for (let clock = 342; clock <= 350; clock++) await post(clock);
+  await win.waitForTimeout(1500);
+  await expect(overlay.getByTestId('coach-tip')).toHaveCount(0);
 
   expect(errors).toEqual([]);
   await app.close();

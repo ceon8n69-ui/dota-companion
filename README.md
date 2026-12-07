@@ -112,6 +112,18 @@ Model (`core/draft-engine/engine.ts`): additive logistic model — hero win-rate
   OpenDota benchmark percentiles, game length, lanes, solo vs party, key item timing in wins vs losses, abandons, hardest
   opponents. Every finding shows its numbers and example matches; checks without data are listed under "what's missing".
 
+## In-game coach
+
+Short tips in the overlay during a match (`core/live-coach`), at most one every 7 s, each type can be switched off,
+optional voice (Windows speech voices), `Ctrl+Shift+M` mutes it. Inputs: the player's own Game State Integration data,
+the game clock and the player's imported match history — never data about opponents, and it never sends input to the game.
+
+- Next item from Build Assistant is affordable; no teleport scroll; gold sitting unused; not enough gold for buyback (from a chosen minute).
+- Unspent skill point (levels 1–16, from abilities + talents + attribute bonus reported by the game).
+- Rune timers for patch 7.42: bounty every 4 min, water 2:00/4:00, power from 6:00 every 2 min; optional camp stack and day/night.
+- GPM below the 25th percentile of players on the hero (OpenDota benchmarks).
+- Personal habits: deaths above the average of the player's won games on this hero; key item later than its median minute in wins.
+
 ## Known limits
 
 - Match history needs public match data in Dota 2 and an OpenDota-reachable account; purchase logs, lanes and positions exist only for matches OpenDota has parsed (a parse can be requested per match).

@@ -97,7 +97,18 @@ export function normalizeGsi(p: GsiPayload, heroIdByNpc: Map<string, number>, no
     abilities: Object.entries(p.abilities ?? {})
       .filter(([k, a]) => /^ability\d+$/.test(k) && a?.name && !a.name.startsWith('special_bonus') && !a.name.startsWith('plus_'))
       .map(([, a]) => ({ key: a.name!, level: n(a.level), cooldown: n(a.cooldown), ultimate: !!a.ultimate })),
+    spentSkillPoints: spentPoints(p),
   };
+}
+
+function spentPoints(p: GsiPayload): number | null {
+  const h = p.hero;
+  if (!h || typeof h.attributes_level !== 'number' || !p.abilities) return null;
+  const talents = [h.talent_1, h.talent_2, h.talent_3, h.talent_4, h.talent_5, h.talent_6, h.talent_7, h.talent_8].filter(Boolean).length;
+  const abilities = Object.entries(p.abilities)
+    .filter(([k, a]) => /^ability\d+$/.test(k) && a?.name && !a.name.startsWith('special_bonus') && !a.name.startsWith('plus_'))
+    .reduce((sum, [, a]) => sum + n(a.level), 0);
+  return abilities + talents + h.attributes_level;
 }
 
 /** Items the player owns (inventory, backpack, stash), for "what's next" in the overlay. */

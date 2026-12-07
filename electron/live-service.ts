@@ -22,6 +22,9 @@ let lastPacketAt: number | null = null;
 let gameRunning = false;
 let pollTimer: NodeJS.Timeout | null = null;
 let serverError: string | null = null;
+let packetsAccepted = 0;
+let packetsRejected = 0;
+let launchOptionActive: boolean | null = null;
 let heroIdByNpc = new Map<string, number>();
 let context: DraftContext = { enemies: [], allies: [], mySide: 'radiant', myHeroId: null, myPosition: null };
 const listeners = new Set<(running: boolean) => void>();
@@ -62,7 +65,12 @@ export function startGsiServer(db: AppDb): Promise<void> {
         res.writeHead(200).end();
         try {
           const payload = JSON.parse(Buffer.concat(chunks).toString('utf8')) as GsiPayload;
-          if (payload.auth?.token !== token) return; // not our client
+          if (payload.auth?.token !== token) {
+            // Another tool's config, or ours from an older install with a different key.
+            if (packetsRejected++ === 0) logger.warn('GSI: packet with an unknown key ignored');
+            return;
+          }
+          packetsAccepted++;
           handlePacket(payload);
         } catch (e) {
           logger.warn('GSI: bad packet', e);
@@ -88,12 +96,26 @@ export async function restartGsiServer(db: AppDb): Promise<void> {
   await startGsiServer(db);
 }
 
+const stateListeners = new Set<(s: LiveState) => void>();
+/** Called for every accepted Game State Integration packet (after normalization). */
+export function onLiveStateChange(cb: (s: LiveState) => void): () => void {
+  stateListeners.add(cb);
+  return () => stateListeners.delete(cb);
+}
+
 function handlePacket(p: GsiPayload) {
   const prevHero = latest?.hero?.id ?? null;
   latest = normalizeGsi(p, heroIdByNpc);
   lastPacketAt = Date.now();
   if (!gameRunning) setGameRunning(true);
   sendToAll('live.state', latest);
+  for (const cb of stateListeners) {
+    try {
+      cb(latest);
+    } catch (e) {
+      logger.warn('Live state listener failed', e);
+    }
+  }
   // Own hero and side come from the game: put them into the shared draft context.
   if (latest.hero && (latest.hero.id !== prevHero || (latest.team && latest.team !== context.mySide))) {
     setDraftContext({ ...context, myHeroId: latest.hero.id, mySide: latest.team ?? context.mySide });
@@ -116,10 +138,29 @@ export function startProcessWatch(): void {
       if (err) return;
       const running = /dota2\.exe/i.test(stdout);
       if (!running && lastPacketAt && Date.now() - lastPacketAt < STALE_MS) return; // GSI says otherwise
+      if (running && !gameRunning) void checkLaunchOption();
+      if (!running) launchOptionActive = null;
       setGameRunning(running);
     });
   check();
   pollTimer = setInterval(check, 5000);
+}
+
+/** Reads the running game's command line to see whether -gamestateintegration is really applied. */
+function checkLaunchOption(): Promise<void> {
+  return new Promise((resolve) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-Command', "(Get-CimInstance Win32_Process -Filter \"Name='dota2.exe'\" | Select-Object -First 1 -ExpandProperty CommandLine)"],
+      { windowsHide: true, timeout: 8000 },
+      (err, stdout) => {
+        const line = String(stdout ?? '').trim();
+        launchOptionActive = err || !line ? null : /-gamestateintegration\b/i.test(line);
+        logger.info(`Dota 2 command line checked: launch option ${launchOptionActive === null ? 'unknown' : launchOptionActive ? 'present' : 'missing'}`);
+        resolve();
+      },
+    );
+  });
 }
 
 export function stopLive(): void {
@@ -182,10 +223,38 @@ export function configPath(dotaPath: string): string {
   return path.join(dotaPath, 'game', 'dota', 'cfg', 'gamestate_integration', GSI_CONFIG_NAME);
 }
 
+function configState(db: AppDb, dotaPath: string): 'ok' | 'outdated' | 'missing' {
+  try {
+    const text = fs.readFileSync(configPath(dotaPath), 'utf8');
+    return text === gsiConfigText(Number(process.env.GSI_PORT) || getSettings(db).gsi.port, ensureGsiToken(db)) ? 'ok' : 'outdated';
+  } catch {
+    return 'missing';
+  }
+}
+
+/** All installs to keep the config in: the chosen folder plus any other detected library. */
+async function targetInstalls(db: AppDb): Promise<string[]> {
+  const chosen = getSettings(db).gsi.dotaPath;
+  const detected = await detectDotaPaths();
+  return [...new Set([...(chosen ? [chosen] : []), ...detected])].filter((p) => fs.existsSync(path.join(p, 'game', 'dota')));
+}
+
+/**
+ * Keeps our config in every Dota install up to date (port or key may change after a reinstall).
+ * Only files we created earlier are rewritten; a missing config is installed only on request.
+ */
+export async function repairGsiConfigs(db: AppDb): Promise<void> {
+  for (const p of await targetInstalls(db)) {
+    if (configState(db, p) !== 'outdated') continue;
+    await fs.promises.writeFile(configPath(p), gsiConfigText(Number(process.env.GSI_PORT) || getSettings(db).gsi.port, ensureGsiToken(db)), 'utf8');
+    logger.info(`GSI config updated: ${configPath(p)}`);
+  }
+}
+
 export async function liveStatus(db: AppDb): Promise<LiveStatus> {
   const s = getSettings(db);
-  const detected = s.gsi.dotaPath ? [s.gsi.dotaPath] : await detectDotaPaths();
-  const dotaPath = detected[0] ?? null;
+  const installs = await targetInstalls(db);
+  const dotaPath = s.gsi.dotaPath ?? installs[0] ?? null;
   return {
     port: Number(process.env.GSI_PORT) || s.gsi.port,
     serverError,
@@ -193,27 +262,34 @@ export async function liveStatus(db: AppDb): Promise<LiveStatus> {
     lastPacketAt,
     gameRunning,
     dotaPath,
-    configInstalled: !!dotaPath && fs.existsSync(configPath(dotaPath)),
+    configInstalled: installs.some((p) => configState(db, p) === 'ok'),
+    installs: installs.map((p) => ({ path: p, config: configState(db, p) })),
     launchOption: '-gamestateintegration',
+    packetsAccepted,
+    packetsRejected,
+    launchOptionActive,
   };
 }
 
 export async function installGsiConfig(db: AppDb, dotaPath?: string | null): Promise<LiveStatus> {
   const s = getSettings(db);
-  const target = dotaPath ?? s.gsi.dotaPath ?? (await detectDotaPaths())[0];
-  if (!target) throw new Error('Папка Dota 2 не найдена. Укажите её вручную.');
-  if (!fs.existsSync(path.join(target, 'game', 'dota'))) throw new Error(`Это не папка Dota 2: ${target}`);
-  const file = configPath(target);
-  await fs.promises.mkdir(path.dirname(file), { recursive: true });
-  await fs.promises.writeFile(file, gsiConfigText(Number(process.env.GSI_PORT) || s.gsi.port, ensureGsiToken(db)), 'utf8');
-  updateSettings(db, { gsi: { ...getSettings(db).gsi, dotaPath: target } });
-  logger.info(`GSI config written: ${file}`);
+  if (dotaPath && !fs.existsSync(path.join(dotaPath, 'game', 'dota'))) throw new Error(`Это не папка Dota 2: ${dotaPath}`);
+  if (dotaPath) updateSettings(db, { gsi: { ...getSettings(db).gsi, dotaPath } });
+  const targets = await targetInstalls(db);
+  if (!targets.length) throw new Error('Папка Dota 2 не найдена. Укажите её вручную.');
+  // Every detected library gets the file, so the game finds it whichever install Steam launches.
+  for (const target of targets) {
+    const file = configPath(target);
+    await fs.promises.mkdir(path.dirname(file), { recursive: true });
+    await fs.promises.writeFile(file, gsiConfigText(Number(process.env.GSI_PORT) || s.gsi.port, ensureGsiToken(db)), 'utf8');
+    logger.info(`GSI config written: ${file}`);
+  }
+  if (!getSettings(db).gsi.dotaPath) updateSettings(db, { gsi: { ...getSettings(db).gsi, dotaPath: targets[0] } });
   return liveStatus(db);
 }
 
 export async function removeGsiConfig(db: AppDb): Promise<LiveStatus> {
-  const st = await liveStatus(db);
-  if (st.dotaPath) await fs.promises.rm(configPath(st.dotaPath), { force: true });
+  for (const p of await targetInstalls(db)) await fs.promises.rm(configPath(p), { force: true });
   logger.info('GSI config removed');
   return liveStatus(db);
 }

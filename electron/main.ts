@@ -6,7 +6,8 @@ import { registerAssetProtocol, registerAssetSchemePrivileges } from './asset-pr
 import { ensureSeedData, updateGameData } from './data-service';
 import { syncDraft } from './draft-service';
 import { maybeAutoSync } from './analytics-service';
-import { onGameRunningChange, startGsiServer, startProcessWatch, stopLive } from './live-service';
+import { onLiveState as onCoachState, toggleCoach } from './coach-service';
+import { onGameRunningChange, onLiveStateChange, repairGsiConfigs, startGsiServer, startProcessWatch, stopLive } from './live-service';
 import { overlayWindow, showOverlay, toggleOverlay, toggleOverlayLock } from './overlay-service';
 import { setHotkeyActions } from './settings-effects';
 import { registerIpc, sendToAll } from './ipc';
@@ -54,11 +55,14 @@ app.whenReady().then(async () => {
   setHotkeyActions({
     toggleOverlay: () => sendToAll('overlay.visible', toggleOverlay(db!)),
     toggleOverlayLock: () => toggleOverlayLock(),
+    toggleCoach: () => toggleCoach(db!),
   });
+  onLiveStateChange((s) => onCoachState(db!, s));
   const settings = getSettings(db);
   applySettingsSideEffects(settings);
   await startGsiServer(db);
   startProcessWatch();
+  void repairGsiConfigs(db).catch((e) => logger.warn('GSI config repair failed', e));
   onGameRunningChange((running) => {
     sendToAll('live.game', { running });
     if (running && getSettings(db!).overlay.autoShow && !overlayWindow()) {

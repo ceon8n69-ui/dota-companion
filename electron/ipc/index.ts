@@ -32,6 +32,7 @@ import * as overlay from '../overlay-service';
 import * as analytics from '../analytics-service';
 import { clearFailedAssets } from '../asset-protocol';
 import { gameIconsStatus, resetGamePackage } from '../game-icons';
+import { testTip, toggleCoach } from '../coach-service';
 
 type Handler<C extends Channel> = (input: any) => ChannelOutput<C> | Promise<ChannelOutput<C>>;
 
@@ -189,6 +190,8 @@ export function registerIpc(db: AppDb): void {
     clearFailedAssets();
     return st;
   });
+  handle('coach.toggle', () => toggleCoach(db));
+  handle('coach.test', () => testTip());
   handle('assets.status', () => gameIconsStatus(db));
   handle('assets.chooseDotaFolder', async () => {
     const win = BrowserWindow.getFocusedWindow();
@@ -245,7 +248,8 @@ export function registerIpc(db: AppDb): void {
     const next = updateSettings(db, patch);
     applySettingsSideEffects(next);
     overlay.applyOverlaySettings(db);
-    if (prev.gsi.port !== next.gsi.port) void live.restartGsiServer(db);
+    if (prev.gsi.port !== next.gsi.port) void live.restartGsiServer(db).then(() => live.repairGsiConfigs(db));
+    sendToAll('settings.changed', next);
     return next;
   });
 

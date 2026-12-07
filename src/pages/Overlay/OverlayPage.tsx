@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { percentileOf } from '@core/game-bridge/gsi';
 import { ownedItems } from '@core/game-bridge/gsi';
@@ -6,8 +7,9 @@ import type { AppSettings } from '@core/contracts/settings';
 import { GameImage } from '@/components/ui';
 import { invoke, onMainEvent } from '@/lib/api';
 import { formatClock, useBenchmarks, useDraftContext, useLiveState } from '@/lib/live';
-import { useBuild, useDraftAnalysis, useHeroes, useSettings, useUpdateSettings } from '@/lib/queries';
+import { qk, useBuild, useDraftAnalysis, useHeroes, useSettings, useUpdateSettings } from '@/lib/queries';
 import { assetUrl, cn } from '@/lib/utils';
+import { CoachTipCard } from './CoachTipCard';
 
 type Mode = AppSettings['overlay']['mode'];
 const MODES: Array<[Mode, string]> = [
@@ -24,6 +26,7 @@ export default function OverlayPage() {
   const ctx = useDraftContext();
   const { data: settings } = useSettings();
   const save = useUpdateSettings();
+  const qc = useQueryClient();
   const [interactive, setInteractive] = useState(false);
   const mode: Mode = settings?.overlay.mode ?? 'compact';
   const heroId = state?.hero?.id ?? ctx?.myHeroId ?? null;
@@ -31,15 +34,29 @@ export default function OverlayPage() {
   useEffect(() => {
     document.documentElement.style.background = 'transparent';
     document.body.style.background = 'transparent';
-    return onMainEvent('overlay.interactive', setInteractive);
-  }, []);
+    const offCoach = onMainEvent('settings.changed', (s) => qc.setQueryData(qk.settings, s));
+    const offInteractive = onMainEvent('overlay.interactive', setInteractive);
+    return () => {
+      offCoach();
+      offInteractive();
+    };
+  }, [qc]);
 
+  // In a match the overlay must never take clicks from the game: hover is ignored there.
+  const inMatch = state?.phase === 'in_progress';
+  const tipsOnly = inMatch && settings?.overlay.inGame !== 'panel' && !interactive;
   const hover = (on: boolean) => {
-    if (!settings?.overlay.hoverToInteract) return;
+    if (!settings?.overlay.hoverToInteract || (inMatch && on)) return;
     void invoke('overlay.setInteractive', on).then(setInteractive);
   };
 
   const show = (m: Mode) => mode === m || mode === 'full';
+  if (tipsOnly)
+    return (
+      <div className="flex h-screen flex-col p-1" data-testid="overlay" data-view="tips">
+        <CoachTipCard coach={settings?.coach} />
+      </div>
+    );
   return (
     <div
       className="flex h-screen flex-col overflow-hidden rounded-lg border border-white/10 bg-[rgba(11,13,18,0.86)] text-[13px] text-text"
@@ -62,9 +79,11 @@ export default function OverlayPage() {
             </button>
           ))}
         </nav>
-        <span className="ml-auto text-[11px] text-faint">{state ? formatClock(state.clock) : 'ждём игру'}</span>
+        {settings && !settings.coach.enabled && <span className="ml-auto text-[11px] text-faint">тренер выкл.</span>}
+        <span className={cn('text-[11px] text-faint', settings?.coach.enabled !== false && 'ml-auto')}>{state ? formatClock(state.clock) : 'ждём игру'}</span>
       </header>
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
+        <CoachTipCard coach={settings?.coach} />
         {!state ? (
           <p className="text-muted">Нет данных от Dota 2. Проверьте настройку в разделе Live Overlay.</p>
         ) : (
