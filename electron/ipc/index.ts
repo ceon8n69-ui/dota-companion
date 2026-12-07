@@ -30,6 +30,8 @@ import { benchmarks, recommend } from '../build-service';
 import * as live from '../live-service';
 import * as overlay from '../overlay-service';
 import * as analytics from '../analytics-service';
+import { clearFailedAssets } from '../asset-protocol';
+import { gameIconsStatus, resetGamePackage } from '../game-icons';
 
 type Handler<C extends Channel> = (input: any) => ChannelOutput<C> | Promise<ChannelOutput<C>>;
 
@@ -181,7 +183,30 @@ export function registerIpc(db: AppDb): void {
 
   handle('live.status', () => live.liveStatus(db));
   handle('live.state', () => live.liveState());
-  handle('live.installConfig', (p?: string | null) => live.installGsiConfig(db, p ?? null));
+  handle('live.installConfig', async (p?: string | null) => {
+    const st = await live.installGsiConfig(db, p ?? null);
+    resetGamePackage();
+    clearFailedAssets();
+    return st;
+  });
+  handle('assets.status', () => gameIconsStatus(db));
+  handle('assets.chooseDotaFolder', async () => {
+    const win = BrowserWindow.getFocusedWindow();
+    const res = await dialog.showOpenDialog(win!, { title: 'Папка Dota 2 (dota 2 beta)', properties: ['openDirectory'] });
+    const dir = res.canceled ? null : (res.filePaths[0] ?? null);
+    if (dir) {
+      if (!fs.existsSync(path.join(dir, 'game', 'dota', 'pak01_dir.vpk'))) throw new Error(`В папке нет файлов Dota 2 (game/dota/pak01_dir.vpk): ${dir}`);
+      updateSettings(db, { gsi: { ...getSettings(db).gsi, dotaPath: dir } });
+      resetGamePackage();
+      clearFailedAssets();
+    }
+    return gameIconsStatus(db);
+  });
+  handle('assets.recheck', () => {
+    resetGamePackage();
+    clearFailedAssets();
+    return gameIconsStatus(db);
+  });
   handle('live.removeConfig', () => live.removeGsiConfig(db));
   handle('live.chooseDotaFolder', async () => {
     const win = BrowserWindow.getFocusedWindow();

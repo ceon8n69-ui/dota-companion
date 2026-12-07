@@ -12,6 +12,15 @@ import type { LiveState } from '../game-bridge/types';
 import type { AnalyticsSummary, CoachReport, CompareRow, MatchDetail, PlayerMatch } from '../analytics-engine/types';
 import type { MatchSyncProgress, MatchSyncResult } from '../analytics-engine/sync';
 
+/* ───────── Icons from the installed game ───────── */
+
+export interface GameIconsStatus {
+  dotaPath: string | null;
+  available: boolean;
+  error: string | null;
+  coverage: Array<{ kind: 'hero' | 'item' | 'ability' | 'econ'; label: string; total: number; found: number; missing: string[] }>;
+}
+
 /* ───────── Match history & analytics (stage 8) ───────── */
 
 export interface MatchesStatus {
@@ -388,6 +397,9 @@ export const contract = {
     myPosition: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]).nullable(),
   }),
   'live.benchmarks': id,
+  'assets.status': z.void(),
+  'assets.chooseDotaFolder': z.void(),
+  'assets.recheck': z.void(),
   'matches.status': z.void(),
   'matches.sync': z.string().trim().min(2).max(200).optional(),
   'matches.list': z.object({
@@ -464,6 +476,9 @@ export interface ContractOutputs {
   'live.getDraftContext': DraftContext;
   'live.setDraftContext': DraftContext;
   'live.benchmarks': Benchmarks | null;
+  'assets.status': GameIconsStatus;
+  'assets.chooseDotaFolder': GameIconsStatus;
+  'assets.recheck': GameIconsStatus;
   'matches.status': MatchesStatus;
   'matches.sync': MatchSyncResult;
   'matches.list': { total: number; rows: PlayerMatch[] };

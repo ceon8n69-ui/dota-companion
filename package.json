@@ -1,6 +1,6 @@
 {
   "name": "dota-companion",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Dota 2 companion: Skin Studio, draft analysis, builds, overlay",
   "main": "out/main/main.js",
   "scripts": {
@@ -19,6 +19,7 @@
   "license": "UNLICENSED",
   "dependencies": {
     "better-sqlite3": "^13.2.0",
+    "dds-ktx-parser": "^2.0.0",
     "drizzle-orm": "^0.45.4",
     "electron-log": "^5.4.4",
     "electron-updater": "^6.8.11",

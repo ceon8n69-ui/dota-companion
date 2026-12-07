@@ -48,7 +48,7 @@ app.whenReady().then(async () => {
     return;
   }
 
-  registerAssetProtocol();
+  registerAssetProtocol(db);
   registerModelProtocol(db);
   registerIpc(db);
   setHotkeyActions({

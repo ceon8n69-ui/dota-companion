@@ -28,7 +28,8 @@ Requirements: Node.js 22+, Windows 10/11 x64.
 | Heroes, abilities, talents, facets, items, patches | [odota/dotaconstants](https://github.com/odota/dotaconstants) | on start and on demand |
 | Cosmetics (`items_game.txt`), EN/RU names, hero loadout slots | [dotabuff/d2vpkr](https://github.com/dotabuff/d2vpkr), files extracted from the game VPK | on start and on demand |
 | Ownership | public Steam inventory (`steamcommunity.com/inventory/<id>/570/2`) | on demand |
-| Images | Steam CDN, cached in `%APPDATA%/Dota Companion/asset-cache` | lazily |
+| Hero, item, ability icons | Steam CDN; fallback: the installed game | lazily, cached in `%APPDATA%/Dota Companion/asset-cache` |
+| Cosmetic icons | the user's installed Dota 2: `game/dota/pak01_dir.vpk` → `panorama/images/<image_inventory>_png.vtex_c`, decoded to PNG (read-only) | lazily, cached |
 
 The installer ships an offline seed (`resources/seed/bundle.json.gz`, built by `npm run seed:build`), so the app works without internet from the first start. Every row stores its upstream `source_id` and `data_version`.
 

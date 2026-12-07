@@ -3,6 +3,7 @@ import { Button, ErrorNote, PageHeader, Select, Spinner, Switch } from '@/compon
 import { invoke } from '@/lib/api';
 import { useAppInfo, useDataUpdate, useModelClear, useModelImport, useModelStatus, useSettings, useUpdateSettings } from '@/lib/queries';
 import { formatDate, plural } from '@/lib/utils';
+import { GameIconsSection } from './GameIconsSection';
 
 const hotkeyLabel = (acc: string) => acc.replace('CommandOrControl', 'Ctrl').replace(/\+/g, ' + ');
 
@@ -78,6 +79,8 @@ export default function SettingsPage() {
         <ErrorNote error={dataUpdate.error ?? backup.error} />
         <p className="mt-3 text-xs text-faint">Папка данных: {info?.userDataPath}</p>
       </section>
+
+      <GameIconsSection />
 
       <ModelLibrarySection />
 

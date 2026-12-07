@@ -566,3 +566,83 @@ test('match history: import by SteamID, details, compare, analytics and AI Coach
   await app.close();
   server.close();
 });
+
+test('icons: cosmetics and heroes come from the installed Dota 2 package', async () => {
+  // Fake Dota 2 install: a real VPK v2 directory whose files are real Source 2 textures.
+  const fx = path.join(ROOT, 'tests/fixtures/vtex');
+  const files: Array<[string, Buffer]> = [
+    ['panorama/images/econ/heroes/antimage/antimage_weapon_png.vtex_c', fs.readFileSync(path.join(fx, 'DXT5_announcer_axe_png.vtex_c'))],
+    ['panorama/images/heroes/npc_dota_hero_antimage_png.vtex_c', fs.readFileSync(path.join(fx, 'BGRA8888_cancel_search_png.vtex_c'))],
+  ];
+  const dota = fs.mkdtempSync(path.join(os.tmpdir(), 'dc-dota-'));
+  const gameDir = path.join(dota, 'game', 'dota');
+  fs.mkdirSync(gameDir, { recursive: true });
+  const s = (x: string) => Buffer.from(`${x}\0`, 'latin1');
+  const parts: Buffer[] = [s('vtex_c')];
+  const data: Buffer[] = [];
+  let offset = 0;
+  for (const [file, body] of files) {
+    const dir = file.slice(0, file.lastIndexOf('/'));
+    const name = file.slice(dir.length + 1).replace(/\.vtex_c$/, '');
+    const e = Buffer.alloc(18);
+    e.writeUInt16LE(0x7fff, 6);
+    e.writeUInt32LE(offset, 8);
+    e.writeUInt32LE(body.length, 12);
+    e.writeUInt16LE(0xffff, 16);
+    parts.push(s(dir), s(name), e, s(''));
+    data.push(body);
+    offset += body.length;
+  }
+  parts.push(s(''), s(''));
+  const tree = Buffer.concat(parts);
+  const header = Buffer.alloc(28);
+  header.writeUInt32LE(0x55aa1234, 0);
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(tree.length, 8);
+  fs.writeFileSync(path.join(gameDir, 'pak01_dir.vpk'), Buffer.concat([header, tree, ...data]));
+
+  const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'dc-icons-'));
+  const app = await electron.launch({ args: [ROOT, '--no-sandbox'], env: { ...process.env, NODE_ENV: 'test', APP_USER_DATA: ud, DOTA_PATH: dota } });
+  const win = await app.firstWindow();
+  const errors: string[] = [];
+  win.on('pageerror', (e) => errors.push(e.message));
+  await win.setViewportSize({ width: 1440, height: 900 });
+
+  // Settings report what the installed game covers.
+  await nav(win, 'Настройки').click();
+  const icons = win.getByRole('region', { name: 'Иконки' });
+  await expect(icons).toContainText(dota);
+  await expect(icons.getByRole('list', { name: 'Покрытие иконок' })).toContainText('Косметика');
+  await expect(icons.getByRole('listitem').filter({ hasText: 'Косметика' })).toContainText(/^Косметика1 из /);
+  await shot(win, '19-icons-settings');
+
+  // The protocol serves the decoded PNG (cropped to the icon's display size) and caches it.
+  const probe = (url: string) =>
+    win.evaluate(
+      (u) =>
+        new Promise<[number, number]>((resolve) => {
+          const img = new Image();
+          img.onload = () => resolve([img.naturalWidth, img.naturalHeight]);
+          img.onerror = () => resolve([0, 0]);
+          img.src = u;
+        }),
+      url,
+    );
+  expect(await probe('dc-asset://econ/econ/heroes/antimage/antimage_weapon')).toEqual([256, 170]);
+  expect(await probe('dc-asset://hero/antimage')).toEqual([38, 37]);
+  expect(await probe('dc-asset://econ/econ/heroes/antimage/antimage_head')).toEqual([0, 0]);
+  expect(fs.existsSync(path.join(ud, 'asset-cache', 'econ', 'econ', 'heroes', 'antimage', 'antimage_weapon.png'))).toBe(true);
+
+  // The catalog tile shows it.
+  await nav(win, 'Skin Studio').click();
+  await win.getByLabel('Герой').selectOption({ label: 'Anti-Mage' });
+  await win.getByRole('checkbox', { name: 'Стандартные предметы' }).click();
+  await win.getByLabel('Поиск по названию').fill("Anti-Mage's Glaive");
+  const tileImg = win.getByTestId('cosmetic-grid').getByRole('img').first();
+  await expect(tileImg).toBeVisible();
+  await expect.poll(() => tileImg.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(256);
+  await shot(win, '20-icons-catalog');
+
+  expect(errors).toEqual([]);
+  await app.close();
+});
