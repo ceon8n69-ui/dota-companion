@@ -124,6 +124,25 @@ export default function LiveOverlayPage() {
                       </button>
                     )}
                   </span>
+                  {st.configWrittenAt && (
+                    <span className="mt-1.5 block text-success" role="status">
+                      Файл записан в {new Date(st.configWrittenAt).toLocaleTimeString('ru-RU')}. Теперь полностью закройте Dota 2 и запустите снова: игра читает файл только при запуске.
+                    </span>
+                  )}
+                  {st.otherConfigs.map((c) => (
+                    <span key={c.dotaPath + c.file} className={cn('mt-1.5 block', c.samePort || c.sentRejected ? 'text-warning' : 'text-faint')}>
+                      {c.sentRejected
+                        ? `Мешает файл ${c.file}: именно он шлёт данные со старым ключом.`
+                        : c.samePort
+                          ? `Файл ${c.file} другой программы шлёт данные на тот же порт ${st.port}.`
+                          : `Другой файл интеграции: ${c.file} (${c.uri ?? 'адрес не указан'}).`}{' '}
+                      {(c.samePort || c.sentRejected) && (
+                        <button type="button" className="text-sky hover:underline" onClick={() => run(() => invoke('live.disableOtherConfig', { dotaPath: c.dotaPath, file: c.file }))}>
+                          Отключить его
+                        </button>
+                      )}
+                    </span>
+                  ))}
                   <span className="mt-1 block text-xs text-faint">Valve предусмотрела для этого отдельную папку cfg/gamestate_integration; файлы игры не меняются.</span>
                 </>,
               )}

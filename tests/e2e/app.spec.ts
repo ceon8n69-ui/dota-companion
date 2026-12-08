@@ -348,7 +348,17 @@ test('live overlay: install GSI config, receive game state, show overlay, fill d
   const post = (body: unknown) => fetch(`http://127.0.0.1:${port}/`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   await expect(win.getByRole('region', { name: 'Подключение' })).toContainText(`Установлен: ${dota}`);
   await post({ ...packet, auth: { token: 'wrong' } });
-  await expect(win.getByRole('region', { name: 'Подключение' }).getByRole('status')).toContainText('со старым ключом', { timeout: 8000 });
+  await expect(win.getByRole('region', { name: 'Подключение' }).getByText('со старым ключом')).toBeVisible({ timeout: 8000 });
+  // A leftover file of another tool sends to the same port: the app names it and can switch it off.
+  const foreign = path.join(dota, 'game', 'dota', 'cfg', 'gamestate_integration', 'gamestate_integration_old.cfg');
+  fs.writeFileSync(foreign, `"old"\n{\n\t"uri" "http://127.0.0.1:${port}/"\n\t"auth"\n\t{\n\t\t"token" "wrong"\n\t}\n}\n`);
+  const conn = win.getByRole('region', { name: 'Подключение' });
+  await expect(conn).toContainText('Мешает файл gamestate_integration_old.cfg', { timeout: 8000 });
+  await conn.getByRole('button', { name: 'Отключить его' }).click();
+  await expect.poll(() => fs.existsSync(`${foreign}.disabled`)).toBe(true);
+  // Reinstalling gives visible feedback.
+  await conn.getByRole('button', { name: 'Переустановить файл' }).click();
+  await expect(conn).toContainText('Файл записан в');
   await expect(win.getByText('Данные от Dota 2 поступают')).toHaveCount(0);
   await post({ ...packet, auth: { token } });
   await expect(win.getByText('Данные от Dota 2 поступают')).toBeVisible();

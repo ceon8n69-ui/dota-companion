@@ -11,7 +11,12 @@ export function ConnectionDiagnosis({ st }: { st: LiveStatus | undefined }) {
     text = `Данные от Dota 2 поступают.${last}`;
   } else if (st.packetsRejected > 0 && st.packetsAccepted === 0) {
     tone = 'text-warning';
-    text = 'Dota 2 присылает данные со старым ключом. Нажмите «Переустановить файл» и полностью перезапустите Dota 2.';
+    const culprit = st.otherConfigs.find((c) => c.sentRejected);
+    text = culprit
+      ? `Данные со старым ключом шлёт файл ${culprit.file}. Отключите его выше и перезапустите Dota 2.`
+      : st.configWrittenAt
+        ? 'Dota 2 всё ещё присылает данные со старым ключом: она не перезапускалась после записи файла. Закройте игру полностью (проверьте, что в Диспетчере задач нет dota2.exe) и запустите снова.'
+        : 'Dota 2 присылает данные со старым ключом. Нажмите «Переустановить файл» и полностью перезапустите Dota 2.';
   } else if (!st.gameRunning) {
     text = `Dota 2 не запущена.${last}`;
   } else if (!st.configInstalled) {

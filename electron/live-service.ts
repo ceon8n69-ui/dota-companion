@@ -25,6 +25,8 @@ let serverError: string | null = null;
 let packetsAccepted = 0;
 let packetsRejected = 0;
 let launchOptionActive: boolean | null = null;
+let lastRejectedToken: string | null = null;
+let configWrittenAt: number | null = null;
 let heroIdByNpc = new Map<string, number>();
 let context: DraftContext = { enemies: [], allies: [], mySide: 'radiant', myHeroId: null, myPosition: null };
 const listeners = new Set<(running: boolean) => void>();
@@ -67,6 +69,7 @@ export function startGsiServer(db: AppDb): Promise<void> {
           const payload = JSON.parse(Buffer.concat(chunks).toString('utf8')) as GsiPayload;
           if (payload.auth?.token !== token) {
             // Another tool's config, or ours from an older install with a different key.
+            lastRejectedToken = typeof payload.auth?.token === 'string' ? payload.auth.token : null;
             if (packetsRejected++ === 0) logger.warn('GSI: packet with an unknown key ignored');
             return;
           }
@@ -251,6 +254,43 @@ export async function repairGsiConfigs(db: AppDb): Promise<void> {
   }
 }
 
+/** Integration files in the game's folder other than ours, with the address and key they send to. */
+function otherConfigs(installs: string[], port: number): LiveStatus['otherConfigs'] {
+  const out: LiveStatus['otherConfigs'] = [];
+  for (const dotaPath of installs) {
+    const dir = path.dirname(configPath(dotaPath));
+    let files: string[] = [];
+    try {
+      files = fs.readdirSync(dir).filter((f) => /\.cfg$/i.test(f) && f !== GSI_CONFIG_NAME);
+    } catch {
+      continue;
+    }
+    for (const file of files) {
+      let text = '';
+      try {
+        text = fs.readFileSync(path.join(dir, file), 'utf8');
+      } catch {
+        /* unreadable */
+      }
+      const uri = /"uri"\s+"([^"]+)"/i.exec(text)?.[1] ?? null;
+      const token = /"token"\s+"([^"]*)"/i.exec(text)?.[1] ?? null;
+      const p = uri ? Number(/:(\d+)/.exec(uri.replace(/^\w+:\/\//, ''))?.[1] ?? (uri.startsWith('https') ? 443 : 80)) : null;
+      out.push({ dotaPath, file, uri, samePort: p === port, sentRejected: !!lastRejectedToken && token === lastRejectedToken });
+    }
+  }
+  return out;
+}
+
+/** Renames another app's (or a stale) integration file so the game stops loading it; reversible. */
+export async function disableOtherConfig(db: AppDb, dotaPath: string, file: string): Promise<LiveStatus> {
+  const installs = await targetInstalls(db);
+  if (!installs.includes(dotaPath) || !/^[\w\-. ]+\.cfg$/i.test(file) || file === GSI_CONFIG_NAME) throw new Error('Неизвестный файл');
+  const from = path.join(path.dirname(configPath(dotaPath)), file);
+  await fs.promises.rename(from, `${from}.disabled`);
+  logger.info(`GSI: disabled another config ${from}`);
+  return liveStatus(db);
+}
+
 export async function liveStatus(db: AppDb): Promise<LiveStatus> {
   const s = getSettings(db);
   const installs = await targetInstalls(db);
@@ -268,6 +308,8 @@ export async function liveStatus(db: AppDb): Promise<LiveStatus> {
     packetsAccepted,
     packetsRejected,
     launchOptionActive,
+    configWrittenAt,
+    otherConfigs: otherConfigs(installs, Number(process.env.GSI_PORT) || s.gsi.port),
   };
 }
 
@@ -285,6 +327,9 @@ export async function installGsiConfig(db: AppDb, dotaPath?: string | null): Pro
     logger.info(`GSI config written: ${file}`);
   }
   if (!getSettings(db).gsi.dotaPath) updateSettings(db, { gsi: { ...getSettings(db).gsi, dotaPath: targets[0] } });
+  configWrittenAt = Date.now();
+  // Old rejections belong to the previous file; the game picks up the new one after a restart.
+  packetsRejected = 0;
   return liveStatus(db);
 }
 

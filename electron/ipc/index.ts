@@ -51,6 +51,7 @@ const LOGGED = new Set<Channel>([
   'draft.sync',
   'live.installConfig',
   'live.removeConfig',
+  'live.disableOtherConfig',
   'overlay.toggle',
   'matches.sync',
   'matches.fetchDetail',
@@ -192,6 +193,7 @@ export function registerIpc(db: AppDb): void {
   });
   handle('coach.toggle', () => toggleCoach(db));
   handle('coach.test', () => testTip());
+  handle('live.disableOtherConfig', ({ dotaPath, file }) => live.disableOtherConfig(db, dotaPath, file));
   handle('assets.status', () => gameIconsStatus(db));
   handle('assets.chooseDotaFolder', async () => {
     const win = BrowserWindow.getFocusedWindow();

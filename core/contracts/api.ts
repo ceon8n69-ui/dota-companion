@@ -299,6 +299,10 @@ export interface LiveStatus {
   packetsRejected: number;
   /** Whether the running dota2.exe was started with -gamestateintegration (Windows); null when unknown. */
   launchOptionActive: boolean | null;
+  /** When our config was last written (ms); the game reads it only at start-up. */
+  configWrittenAt: number | null;
+  /** Other integration files in the game's folder: another app's, or a stale copy of ours. */
+  otherConfigs: Array<{ dotaPath: string; file: string; uri: string | null; samePort: boolean; sentRejected: boolean }>;
 }
 
 export interface Benchmarks {
@@ -395,6 +399,7 @@ export const contract = {
   'live.state': z.void(),
   'live.installConfig': z.string().max(1000).nullable().optional(),
   'live.removeConfig': z.void(),
+  'live.disableOtherConfig': z.object({ dotaPath: z.string().max(1000), file: z.string().max(260) }),
   'live.chooseDotaFolder': z.void(),
   'live.getDraftContext': z.void(),
   'live.setDraftContext': z.object({
@@ -482,6 +487,7 @@ export interface ContractOutputs {
   'live.state': LiveState | null;
   'live.installConfig': LiveStatus;
   'live.removeConfig': LiveStatus;
+  'live.disableOtherConfig': LiveStatus;
   'live.chooseDotaFolder': string | null;
   'live.getDraftContext': DraftContext;
   'live.setDraftContext': DraftContext;
